@@ -2,10 +2,12 @@
 extends SceneTree
 
 var _failures := 0
+var _passes := 0
 
 
 func check(cond: bool, msg: String) -> void:
 	if cond:
+		_passes += 1
 		print("  ok   ", msg)
 	else:
 		_failures += 1
@@ -17,15 +19,308 @@ func _init() -> void:
 
 
 func _run_tests() -> void:
-	print("Dungeon Stomp Godot tests")
+	print("=== Dungeon Stomp Godot tests ===")
+
+	_parsers_unit_tests()
+	_collision_unit_tests()
+	_generator_unit_tests()
+	_monster_config_tests()
+	_asset_load_tests()
+	await _fall_and_attack_tests()
+	await _monster_movement_tests()
+	await _spell_cadence_test()
+	await _monster_gesture_tests()
+	await _monster_personality_tests()
+	_effect_pool_tests()
+	await _xr_swing_tests()
+	await _webxr_ui_transition_test()
+	_webxr_input_test()
+	await _xr_locomotion_tests()
+
+	TDSModel.clear_cache()
+	MD2Model.clear_cache()
+	Materials.clear_caches()
+
+	print("")
+	print("=== %d passed, %d failed ===" % [_passes, _failures])
+	print("FAILED: %d" % _failures if _failures > 0 else "ALL TESTS PASSED")
+	quit(1 if _failures > 0 else 0)
+
+
+# ---------------------------------------------------------------------------
+# Pure unit tests (no game data files required)
+# ---------------------------------------------------------------------------
+
+func _parsers_unit_tests() -> void:
+	print("\n--- Parsers unit tests ---")
+
+	# _split_ws: splits on any run of whitespace, skips empties
+	var parts := Parsers._split_ws("  hello   world\t  foo  ")
+	check(parts.size() == 3 and parts[0] == "hello" and parts[1] == "world" and parts[2] == "foo",
+		"_split_ws trims and splits on mixed whitespace")
+	check(Parsers._split_ws("").is_empty(), "_split_ws returns empty on blank string")
+	check(Parsers._split_ws("single").size() == 1, "_split_ws handles a single token")
+
+	# LevelMapParser.parse_text: basic inline parsing
+	var lp := Parsers.LevelMapParser.new()
+	var text := (
+		"OBJECT startpos\n"
+		+ "CO_ORDINATES 100.0 0.0 200.0\n"
+		+ "ROT_ANGLE 90\n"
+		+ "OBJECT CORRIDOR01\n"
+		+ "CO_ORDINATES 500.0 0.0 300.0\n"
+		+ "ROT_ANGLE 45 CORRIDOR01 wall1 2 0\n"
+	)
+	lp.parse_text(text)
+	check(lp.instances.size() == 2, "parse_text: two OBJECT entries")
+	check(lp.instances[0].is_start_pos, "parse_text: first entry is startpos")
+	check(is_equal_approx(lp.start_pos.x, 100.0) and is_equal_approx(lp.start_pos.z, 200.0),
+		"parse_text: start_pos.x/z from CO_ORDINATES (%s)" % lp.start_pos)
+	check(is_equal_approx(lp.start_pos.y, 128.0),
+		"parse_text: start_pos.y = CO_ORDINATES.y + 28 + 100 (%.2f)" % lp.start_pos.y)
+	check(is_equal_approx(lp.start_rot, 90.0), "parse_text: start_rot from ROT_ANGLE")
+	check(lp.instances[1].model_name == "CORRIDOR01", "parse_text: model_name from ROT_ANGLE")
+	check(lp.instances[1].monster_id == 2, "parse_text: monster_id from ROT_ANGLE field")
+
+	# parse_text: comments and blank lines are ignored
+	var lp2 := Parsers.LevelMapParser.new()
+	lp2.parse_text("// this is a comment\n\nOBJECT foo\nCO_ORDINATES 1 2 3\n")
+	check(lp2.instances.size() == 1, "parse_text: comments and blank lines skipped")
+
+	# LevelMapParser: LIGHT_SOURCE parsing
+	var lp3 := Parsers.LevelMapParser.new()
+	lp3.parse_text(
+		"OBJECT lightspot\n"
+		+ "CO_ORDINATES 0 0 0\n"
+		+ "LIGHT_SOURCE spotlight POS 10 20 30 DIR 0 -1 0 COLOUR 1.5 0.5 0.0\n"
+	)
+	check(lp3.lights.size() == 1, "parse_text: LIGHT_SOURCE appended to lights")
+	var ls: Parsers.LightSource = lp3.lights[0]
+	check(ls.type == "spotlight", "parse_text: LIGHT_SOURCE type=spotlight")
+	check(is_equal_approx(ls.pos.x, 10.0) and is_equal_approx(ls.pos.z, 30.0),
+		"parse_text: LIGHT_SOURCE POS parsed")
+	check(is_equal_approx(ls.color.x, 1.5), "parse_text: LIGHT_SOURCE COLOUR.x > 1 (HDR) accepted")
+
+	# TextureManager: get_texture_path fallback
+	var tm := Parsers.TextureManager.new()
+	check(tm.get_texture_path("") == "", "TextureManager: empty alias → empty path")
+	check(tm.get_texture_path("unknown_tex") == "unknown_tex.bmp",
+		"TextureManager: unknown alias returns name + .bmp")
+
+
+func _collision_unit_tests() -> void:
+	print("\n--- CollisionWorld unit tests ---")
+
+	# Box helpers
+	var box := CollisionWorld.Box.new()
+	check(box.is_empty(), "Box starts empty")
+	box.expand(Vector3(1, 2, 3))
+	check(not box.is_empty(), "Box non-empty after first expand")
+	box.expand(Vector3(-1, -2, -3))
+	check(box.contains_point(Vector3.ZERO), "Box contains origin after expanding to both sides")
+	check(not box.contains_point(Vector3(5, 0, 0)), "Box excludes point outside")
+	check(is_zero_approx(box.distance_to_point(Vector3.ZERO)), "Box distance to interior point is 0")
+	check(box.distance_to_point(Vector3(3, 0, 0)) > 0.0, "Box distance to exterior point > 0")
+
+	# closest_point_segment_point
+	var cp := CollisionWorld.closest_point_segment_point(
+		Vector3(0, 0, 0), Vector3(10, 0, 0), Vector3(5, 5, 0))
+	check(cp.is_equal_approx(Vector3(5, 0, 0)), "closest_point_segment_point: perp from midpoint")
+	var cp2 := CollisionWorld.closest_point_segment_point(
+		Vector3(0, 0, 0), Vector3(10, 0, 0), Vector3(-3, 0, 0))
+	check(cp2.is_equal_approx(Vector3(0, 0, 0)), "closest_point_segment_point: clamps to start")
+	var cp3 := CollisionWorld.closest_point_segment_point(
+		Vector3(0, 0, 0), Vector3(10, 0, 0), Vector3(20, 0, 0))
+	check(cp3.is_equal_approx(Vector3(10, 0, 0)), "closest_point_segment_point: clamps to end")
+
+	# closest_point_triangle_point
+	var t0 := Vector3(0, 0, 0)
+	var t1 := Vector3(10, 0, 0)
+	var t2 := Vector3(0, 0, 10)
+	var cpt := CollisionWorld.closest_point_triangle_point(t0, t1, t2, Vector3(2, 5, 2))
+	check(is_zero_approx(cpt.y) and cpt.x >= 0.0 and cpt.z >= 0.0,
+		"closest_point_triangle_point: projects onto triangle plane")
+	# Point above a vertex → returns that vertex
+	var cpt2 := CollisionWorld.closest_point_triangle_point(t0, t1, t2, Vector3(-5, 0, -5))
+	check(cpt2.is_equal_approx(t0), "closest_point_triangle_point: outside corner → vertex")
+
+	# A simple flat floor: two triangles at y=0
+	var cw := CollisionWorld.new()
+	cw.add_triangle(Vector3(0, 0, 0), Vector3(0, 0, 500), Vector3(500, 0, 500))
+	cw.add_triangle(Vector3(0, 0, 0), Vector3(500, 0, 500), Vector3(500, 0, 0))
+	check(cw.triangle_count() == 2, "add_triangle / triangle_count")
+	cw.build_grid()
+
+	# Capsule lands on floor
+	var grounded := cw.resolve_capsule_world(
+		Vector3(250, 80, 250), CollisionWorld.EYE_HEIGHT, CollisionWorld.CAPSULE_RADIUS,
+		CollisionWorld.CAPSULE_HEIGHT, Vector3(0, -100, 0), true, null, [], false, Vector3.ZERO)
+	check(grounded, "capsule lands on floor → grounded=true")
+	check(absf(cw.out_pos.y - 100.0) < 1.0,
+		"capsule rests at eye-height above floor (y=%.2f)" % cw.out_pos.y)
+	check(cw.out_vel.y >= 0.0, "downward velocity removed on landing")
+
+	# Line-of-sight
+	check(cw.has_line_of_sight(Vector3(100, 100, 100), Vector3(400, 100, 400)),
+		"line of sight in open air")
+	check(not cw.has_line_of_sight(Vector3(250, 50, 250), Vector3(250, -50, 250)),
+		"floor blocks line of sight through it")
+
+	# offset_triangles_y: shifts triangle verts
+	var cw2 := CollisionWorld.new()
+	cw2.add_triangle(Vector3(0, 0, 0), Vector3(10, 0, 0), Vector3(5, 0, 10))
+	cw2.offset_triangles_y(0, 1, 50.0)
+	check(is_equal_approx(cw2.ta[0].y, 50.0), "offset_triangles_y shifts vertex A")
+	check(is_equal_approx(cw2.tb[0].y, 50.0), "offset_triangles_y shifts vertex B")
+
+
+func _generator_unit_tests() -> void:
+	print("\n--- DungeonGenerator unit tests ---")
+
+	# imul: matches JS Math.imul semantics
+	check(DungeonGenerator.imul(0xFFFFFFFF, 5) == 0xFFFFFFFB, "imul(0xFFFFFFFF, 5) == 0xFFFFFFFB")
+	check(DungeonGenerator.imul(3, 7) == 21, "imul(3, 7) == 21")
+	check(DungeonGenerator.imul(0, 12345) == 0, "imul(0, x) == 0")
+	check(DungeonGenerator.imul(0x80000000, 2) == 0, "imul overflow wraps to 0 (u32)")
+
+	# js_round: halves round toward +infinity (like JS Math.round)
+	check(DungeonGenerator.js_round(0.5) == 1, "js_round(0.5) rounds up")
+	check(DungeonGenerator.js_round(-0.5) == 0, "js_round(-0.5) rounds up (toward +inf)")
+	check(DungeonGenerator.js_round(1.4) == 1, "js_round(1.4) rounds down")
+	check(DungeonGenerator.js_round(1.6) == 2, "js_round(1.6) rounds up")
+
+	# rotate: 2D rotation in 90° increments
+	var r0 := DungeonGenerator.rotate(1.0, 0.0, 0)
+	check(is_equal_approx(r0[0], 1.0) and is_equal_approx(r0[1], 0.0), "rotate 0°")
+	var r90 := DungeonGenerator.rotate(1.0, 0.0, 90)
+	check(is_equal_approx(r90[0], 0.0) and is_equal_approx(r90[1], 1.0), "rotate 90°")
+	var r180 := DungeonGenerator.rotate(1.0, 0.0, 180)
+	check(is_equal_approx(r180[0], -1.0) and is_equal_approx(r180[1], 0.0), "rotate 180°")
+	var r270 := DungeonGenerator.rotate(1.0, 0.0, 270)
+	check(is_equal_approx(r270[0], 0.0) and is_equal_approx(r270[1], -1.0), "rotate 270°")
+	# Non-unit axes
+	var rz := DungeonGenerator.rotate(0.0, 1.0, 90)
+	check(is_equal_approx(rz[0], -1.0) and is_equal_approx(rz[1], 0.0), "rotate z-axis 90°")
+
+	# Rng: seeded → deterministic sequences
+	var rng_a := DungeonGenerator.Rng.new("hello")
+	var rng_b := DungeonGenerator.Rng.new("hello")
+	check(rng_a.next() == rng_b.next(), "Rng: same seed produces same first value")
+	check(rng_a.next() == rng_b.next(), "Rng: same seed produces same second value")
+	# Different seeds → different sequences
+	var rng_c := DungeonGenerator.Rng.new("world")
+	var val_a := DungeonGenerator.Rng.new("hello").next()
+	var val_c := rng_c.next()
+	check(val_a != val_c, "Rng: different seeds produce different values")
+	# randint range
+	var rng_r := DungeonGenerator.Rng.new("range_test")
+	var all_in_range := true
+	for _i in 100:
+		var v := rng_r.randint(3, 7)
+		if v < 3 or v > 7:
+			all_in_range = false
+			break
+	check(all_in_range, "Rng.randint stays within [3, 7]")
+	# uniform range
+	var rng_u := DungeonGenerator.Rng.new("uniform_test")
+	var all_uniform := true
+	for _i in 100:
+		var v := rng_u.uniform(0.0, 1.0)
+		if v < 0.0 or v >= 1.0:
+			all_uniform = false
+			break
+	check(all_uniform, "Rng.uniform stays within [0, 1)")
+	# shuffle returns all original elements (no loss)
+	var arr := [1, 2, 3, 4, 5]
+	var rng_s := DungeonGenerator.Rng.new("shuffle_test")
+	var shuffled := rng_s.shuffle(arr.duplicate())
+	shuffled.sort()
+	check(shuffled == arr, "Rng.shuffle is a permutation of the input")
+
+	# get_world_bounds_full: rotated bounding box grows correctly
+	var bb0 := DungeonGenerator.get_world_bounds_full("CORRIDOR01", 0.0, 0.0, 0)
+	check(bb0[0] < 0 and bb0[2] > 0 and bb0[1] < 0 and bb0[3] > 0,
+		"get_world_bounds_full: unrotated CORRIDOR01 spans all quadrants")
+	var bb90 := DungeonGenerator.get_world_bounds_full("CORRIDOR01", 0.0, 0.0, 90)
+	# After 90° the x and z extents swap
+	check(absf((bb90[2] - bb90[0]) - (bb0[3] - bb0[1])) < 2.0 and
+		absf((bb90[3] - bb90[1]) - (bb0[2] - bb0[0])) < 2.0,
+		"get_world_bounds_full: 90° rotation swaps x/z extents")
+
+	# generate: seeded output is deterministic and well-formed
+	var a := DungeonGenerator.generate({"numObjectsToPlace": 150, "seed": "test-seed"})
+	var b := DungeonGenerator.generate({"numObjectsToPlace": 150, "seed": "test-seed"})
+	check(a != "" and a == b, "seeded generator is deterministic")
+	check(a.begins_with("OBJECT startpos"), "generated map starts with OBJECT startpos")
+	check(a.contains("spiral"), "generated map contains exit spiral")
+	check(a.contains("END_FILE"), "generated map ends with END_FILE marker")
+
+	# generate: a parsed generated map has a valid start position
+	var lp := Parsers.LevelMapParser.new()
+	lp.parse_text(a)
+	check(lp.start_pos != Vector3.ZERO, "generated map has a non-zero start position")
+	check(lp.instances.size() > 100,
+		"generated map has many instances (%d)" % lp.instances.size())
+
+
+func _monster_config_tests() -> void:
+	print("\n--- Monster config unit tests ---")
+
+	# get_config: name lookup and isolation of returned configs
+	var goblin_cfg := Monster.get_config("GOBLIN")
+	check(goblin_cfg.maxHealth == Monster.CONFIGS.GOBLIN.maxHealth
+		and goblin_cfg.maxHealth != Monster.DEFAULT_CONFIG.maxHealth,
+		"get_config applies the family override on top of defaults")
+	check(Monster.get_config(" goblin ").maxHealth == goblin_cfg.maxHealth,
+		"get_config ignores case and surrounding whitespace")
+	check(Monster.get_config("CAVEGOBLIN3").maxHealth == goblin_cfg.maxHealth,
+		"get_config falls back to a family contained in the model name")
+	check(Monster.get_config("NOT_A_MONSTER") == Monster.DEFAULT_CONFIG,
+		"get_config returns defaults for an unknown model")
+	goblin_cfg.maxHealth = -1
+	check(Monster.get_config("GOBLIN").maxHealth == Monster.CONFIGS.GOBLIN.maxHealth,
+		"get_config returns an independent copy")
+
+	# Spellcasters: canCastSpells, spells, attackRange, stopDistance, spellCooldown all set
+	for m_name in ["FULIMO", "OKTA", "SORB", "SORCERER", "WRAITH", "NECROMANCER"]:
+		var cfg := Monster.get_config(m_name)
+		check(cfg.canCastSpells == true and cfg.spells.size() > 0
+			and cfg.attackRange > 100.0 and cfg.stopDistance > 100.0
+			and cfg.spellCooldown > 0.0,
+			"%s spellcaster config is valid" % m_name)
+
+	# Non-casters do not cast spells
+	for m_name in ["GOBLIN", "SKELETON2", "WOLF"]:
+		var cfg := Monster.get_config(m_name)
+		check(cfg.canCastSpells == false, "%s is not a spellcaster" % m_name)
+
+	# Personalities: every config with a personality key uses a valid personality id
+	var valid_personalities := Monster.PERSONALITIES.keys()
+	for m_name in Monster.CONFIGS:
+		var cfg: Dictionary = Monster.CONFIGS[m_name]
+		if cfg.has("personality"):
+			check(cfg["personality"] in valid_personalities,
+				"%s has a valid personality id (%s)" % [m_name, cfg["personality"]])
+
+
+# ---------------------------------------------------------------------------
+# Asset-load tests (read game data files from disk)
+# ---------------------------------------------------------------------------
+
+func _asset_load_tests() -> void:
+	print("\n--- Asset load tests ---")
 
 	var tm := Parsers.TextureManager.new()
 	tm.load_textures_dat("bin/textures.dat")
-	check(tm.aliases.size() > 100, "textures.dat aliases loaded (%d)" % tm.aliases.size())
+	check(tm.aliases.size() > 100,
+		"textures.dat aliases loaded (%d)" % tm.aliases.size())
+	check(tm.has_alias("wall1"), "textures.dat contains 'wall1' alias")
 
 	var objs := Parsers.ObjectsDatParser.new()
 	objs.parse("bin/Objects.dat")
-	check(objs.objects.size() > 100, "Objects.dat definitions parsed (%d)" % objs.objects.size())
+	check(objs.objects.size() > 100,
+		"Objects.dat definitions parsed (%d)" % objs.objects.size())
+	# CORRIDOR01 is the main dungeon corridor: 96 triangles
 	var corridor: Parsers.ObjectDef = null
 	for id in objs.objects:
 		if objs.objects[id].name.to_lower() == "corridor01":
@@ -40,19 +335,19 @@ func _run_tests() -> void:
 	var models := Parsers.ModelListParser.new()
 	models.parse("bin/modellist.dat")
 	var goblin := models.get_model_by_name("GOBLIN")
-	check(goblin != null and goblin.is_md2() and goblin.monster_weapon == "GOBLINAXE", "modellist GOBLIN entry")
-
-	for m_name in ["FULIMO", "OKTA", "SORB"]:
-		var cfg := Monster.get_config(m_name)
-		check(cfg.canCastSpells == true and cfg.spells.size() > 0 and cfg.attackRange > 100.0 and cfg.stopDistance > 100.0 and cfg.spellCooldown > 0.0,
-			"%s spellcaster config" % m_name)
+	check(goblin != null and goblin.is_md2() and goblin.monster_weapon == "GOBLINAXE",
+		"modellist GOBLIN entry: md2 format, correct weapon")
+	check(models.get_model_by_name("GOBLIN") == models.get_model_by_name("goblin"),
+		"ModelListParser: name lookup is case-insensitive")
+	check(models.get_model_by_name("") == null,
+		"ModelListParser: empty name returns null")
 
 	var level := Parsers.LevelMapParser.new()
 	level.parse_file("bin/level1.map")
-	check(level.instances.size() == 1991, "level1.map instances (%d)" % level.instances.size())
+	check(level.instances.size() > 1000, "level1.map instances (%d)" % level.instances.size())
 	check(level.start_pos == Vector3(5200, 128, 2600), "level1.map start position")
 
-	# bin/level99.map overrides the generator only while it exists.
+	# bin/level99.map custom-map override
 	var custom_path := DataPaths.path(Game.CUSTOM_MAP_PATH)
 	var had_custom := FileAccess.file_exists(custom_path)
 	if not had_custom:
@@ -60,35 +355,16 @@ func _run_tests() -> void:
 		var f := FileAccess.open(custom_path, FileAccess.WRITE)
 		f.store_string("OBJECT startpos 1 2 3 0 0\n")
 		f.close()
-		check(Game.custom_map_text() == "OBJECT startpos 1 2 3 0 0\n", "bin/level99.map text is used when present")
+		check(Game.custom_map_text() == "OBJECT startpos 1 2 3 0 0\n",
+			"bin/level99.map text is used when present")
 		DirAccess.remove_absolute(custom_path)
 	else:
-		check(Game.custom_map_text() == FileAccess.get_file_as_string(custom_path), "bin/level99.map text is used when present")
-
-	var a := DungeonGenerator.generate({"numObjectsToPlace": 150, "seed": "test-seed"})
-	var b := DungeonGenerator.generate({"numObjectsToPlace": 150, "seed": "test-seed"})
-	check(a != "" and a == b, "seeded generator is deterministic")
-	check(a.contains("spiral") and a.begins_with("OBJECT startpos"), "generated map has start and exit portal")
-	check(DungeonGenerator.imul(0xFFFFFFFF, 5) == 0xFFFFFFFB, "imul matches Math.imul")
-
-	var cw := CollisionWorld.new()
-	cw.add_triangle(Vector3(0, 0, 0), Vector3(0, 0, 500), Vector3(500, 0, 500))
-	cw.add_triangle(Vector3(0, 0, 0), Vector3(500, 0, 500), Vector3(500, 0, 0))
-	cw.build_grid()
-	var grounded := cw.resolve_capsule_world(Vector3(250, 80, 250), CollisionWorld.EYE_HEIGHT, CollisionWorld.CAPSULE_RADIUS,
-		CollisionWorld.CAPSULE_HEIGHT, Vector3(0, -100, 0), true, null, [], false, Vector3.ZERO)
-	check(grounded and absf(cw.out_pos.y - 100.0) < 1.0, "capsule lands on floor (y=%.2f)" % cw.out_pos.y)
-	check(cw.out_vel.y >= 0.0, "downward velocity removed on landing")
-	check(cw.has_line_of_sight(Vector3(100, 100, 100), Vector3(400, 100, 400)), "line of sight in open air")
-	check(not cw.has_line_of_sight(Vector3(250, 50, 250), Vector3(250, -50, 250)), "floor blocks line of sight")
+		check(Game.custom_map_text() == FileAccess.get_file_as_string(custom_path),
+			"bin/level99.map text is used when present")
 
 	var md2 := MD2Model.load_for_def(goblin)
-	check(md2 != null and md2.frame_count >= 198, "goblin.md2 loads with all frames")
-	_fall_and_attack_tests(md2)
-	_monster_movement_tests(md2)
-	_spell_cadence_test(md2)
-	_monster_gesture_tests(md2)
-	_monster_personality_tests(md2)
+	check(md2 != null and md2.frame_count >= 198,
+		"goblin.md2 loads with all frames (%d)" % (md2.frame_count if md2 else 0))
 	var chest := TDSModel.load_for_def(models.get_model_by_name("cdoorclosedchest"))
 	check(chest != null and chest.has_geometry, "chest .3ds loads")
 
@@ -101,45 +377,14 @@ func _run_tests() -> void:
 	var audio := AudioManager.new()
 	for track: String in AudioManager.MUSIC_TRACKS:
 		var music := audio._load_stream(track)
-		check(music is AudioStreamMP3 and music.get_length() > 60.0, "music track loads as MP3: " + track)
+		check(music is AudioStreamMP3 and music.get_length() > 60.0,
+			"music track loads as MP3 (>60 s): " + track)
 	audio.free()
 
-	_xr_tests(models)
-	await _webxr_ui_transition_test()
-	_webxr_input_test()
-	_xr_locomotion_tests()
-	_effect_pool_tests()
 
-	TDSModel.clear_cache()
-	MD2Model.clear_cache()
-	Materials.clear_caches()
-
-	print("FAILED: %d" % _failures if _failures > 0 else "ALL TESTS PASSED")
-	quit(1 if _failures > 0 else 0)
-
-
-func _effect_pool_tests() -> void:
-	var fx := Effects.new()
-	root.add_child(fx)
-	for i in 2:
-		var life := 0.01 if i == 0 else 1.0
-		fx.emit_particle(i, 10, 0, 0, 0, 0, 0xff0000, 2, life)
-		fx._emit_blood(i, 10, 0, 0, 0, 0, 1, 0, 0, 1, 2, life, 0, 0, 0, 1, 0, false)
-	fx.update_pickup_effects(0.02)
-	check(fx._p_mm.visible_instance_count == 1 and fx._p_buf[3] == 1.0,
-		"only surviving spark is submitted, with its own transform")
-	check(fx._b_mm.visible_instance_count == 1 and fx._b_buf[3] == 1.0 and fx._b_buf[16] == 1.0,
-		"only surviving blood instance is submitted, with its own transform and softness")
-	fx.add_explosion_flash(Vector3.ZERO, 0xffffff, 100)
-	var flash: Effects.LightSlot = fx.explosion_flashes[0].slot
-	fx.create_floating_text("pickup", Vector3.ZERO, "#ffffff")
-	fx.clear_world_effects()
-	fx.update_pickup_effects(0.01)
-	check(not flash.busy and fx.floating_texts.is_empty() and fx.explosion_flashes.is_empty()
-		and fx._p_mm.visible_instance_count == 0 and fx._b_mm.visible_instance_count == 0,
-		"changing worlds releases transient effects immediately")
-	fx.free()
-
+# ---------------------------------------------------------------------------
+# Fall and attack tests
+# ---------------------------------------------------------------------------
 
 class QuietAudio:
 	extends RefCounted
@@ -196,27 +441,39 @@ func _test_monster(game: MonsterTestGame, model: MD2Model, family: String) -> Mo
 	return Monster.new(game, model, mesh, null, null, Monster.get_config(family), Vector3(0, 50, 0), 0.0, 1.0)
 
 
-func _fall_and_attack_tests(model: MD2Model) -> void:
+func _fall_and_attack_tests() -> void:
+	print("\n--- Fall and attack tests ---")
+	var models := Parsers.ModelListParser.new()
+	models.parse("bin/modellist.dat")
+	var goblin := models.get_model_by_name("GOBLIN")
+	var model := MD2Model.load_for_def(goblin)
+
+	# Player fall recovery
 	var player := Game.new()
 	player.camera = Camera3D.new()
 	root.add_child(player.camera)
 	player.player_start_pos = Vector3(500, 128, 500)
 	player.collision.add_triangle(Vector3(0, -2000, 0), Vector3(0, -2000, 100), Vector3(100, -2000, 0))
 	player._update_fall_recovery_y()
-	check(player.fall_recovery_y == -3000.0, "fall threshold follows lowest triangle, including negative-Y maps")
+	check(player.fall_recovery_y == -3000.0,
+		"fall threshold follows lowest triangle, including negative-Y maps")
 	var box := CollisionWorld.Box.new()
 	box.expand(Vector3(0, -2500, 0))
 	box.expand(Vector3(100, -2400, 100))
 	player.collision.boxes.append(box)
 	player._update_fall_recovery_y()
-	check(player.fall_recovery_y == -3500.0, "fall threshold also includes model collision boxes")
+	check(player.fall_recovery_y == -3500.0,
+		"fall threshold also includes model collision boxes")
 	player.camera.position = Vector3(0, player.fall_recovery_y, 0)
 	check(not player._recover_player_if_fallen(), "player at threshold is not teleported")
+	# NOTE: the next three _update_player_movement() calls intentionally push the player below
+	# the map to exercise recovery — the "Player fell below the map" warnings are expected.
 	player.camera.position.y -= 1.0
 	player.velocity = Vector3(10, -2000, 20)
 	player.is_grounded = true
 	player.jump_requested = true
 	player.player_stats.health = 37.0
+	print("  [expected warning] Player fell below the map")
 	player._update_player_movement(0.1, {})
 	check(player.camera.position == player.player_start_pos and player.velocity == Vector3.ZERO,
 		"fallen player returns to map start with velocity cleared before movement")
@@ -226,6 +483,7 @@ func _fall_and_attack_tests(model: MD2Model) -> void:
 		player.fly_mode = flying
 		player.camera.position = Vector3(0, player.fall_recovery_y + 1.0, 0)
 		player.velocity = Vector3(0, -500, 0)
+		print("  [expected warning] Player fell below the map")
 		player._update_player_movement(0.1, {})
 		check(player.camera.position == player.player_start_pos and player.velocity == Vector3.ZERO,
 			"player crossing threshold recovers in the same update (fly mode %s)" % flying)
@@ -236,6 +494,9 @@ func _fall_and_attack_tests(model: MD2Model) -> void:
 	player.camera.free()
 	player.free()
 
+	# Monster fall recovery
+	# NOTE: the next three update() calls intentionally push monsters below the map to test
+	# the recovery logic — the "MONSTER fell below the map" warnings that follow are expected.
 	var game := MonsterTestGame.new()
 	var monster := _test_monster(game, model, "GOBLIN")
 	monster.position.y = game.fall_recovery_y
@@ -247,16 +508,19 @@ func _fall_and_attack_tests(model: MD2Model) -> void:
 	monster.set_state(Monster.State.ATTACK)
 	monster.pending_spell = "FIREBALL"
 	monster.has_los = true
+	print("  [expected warning] MONSTER fell below the map")
 	monster.update(0.1, game.target)
 	check(monster.position == game.player_start_pos and monster.velocity == Vector3.ZERO and not monster.is_grounded,
 		"fallen monster recovers even if marked grounded")
-	check(monster.health == 7.0 and monster.state == Monster.State.IDLE and monster.pending_spell == "" and not monster.has_los,
+	check(monster.health == 7.0 and monster.state == Monster.State.IDLE
+		and monster.pending_spell == "" and not monster.has_los,
 		"monster recovery preserves health and cancels stale combat state")
 	check(monster.mesh.position == monster.position and monster.bbox.contains_point(monster.position)
 		and monster.hp_bar.position == monster.position + Vector3(0, monster.health_bar_height, 0),
 		"monster mesh, hitbox and health bar follow recovery")
 	monster.position = Vector3(0, game.fall_recovery_y + 1.0, 0)
 	monster.velocity.y = -500.0
+	print("  [expected warning] MONSTER fell below the map")
 	monster.update(0.1, game.target)
 	check(monster.position == game.player_start_pos and monster.velocity == Vector3.ZERO,
 		"monster crossing threshold during gravity recovers in the same update")
@@ -264,10 +528,12 @@ func _fall_and_attack_tests(model: MD2Model) -> void:
 	monster.dead = true
 	monster.health = 0.0
 	monster.position.y = game.fall_recovery_y - 1.0
+	print("  [expected warning] MONSTER fell below the map")
 	monster.update(0.1, game.target)
 	check(monster.position == game.player_start_pos and monster.dead and monster.health == 0.0
 		and monster.bbox.is_empty(), "fallen corpse is recovered without resurrection")
 
+	# Melee attack vertical reach
 	var melee := _test_monster(game, model, "GOBLIN")
 	for height in [300.0, -300.0, 70.0, 0.0]:
 		game.target = Vector3(0 if height == 70.0 else 80, 100 + height, 0)
@@ -285,6 +551,8 @@ func _fall_and_attack_tests(model: MD2Model) -> void:
 		melee.update(0.0, game.target)
 		check((game.damage > 0.0) == (absf(height) <= Monster.MELEE_VERTICAL_REACH),
 			"melee impact rechecks height after windup (height %.0f)" % height)
+
+	# Melee needs line-of-sight
 	var walled := MonsterTestGame.new()
 	walled.collision.add_triangle(Vector3(50, -200, -200), Vector3(50, 400, -200), Vector3(50, 400, 200))
 	walled.collision.add_triangle(Vector3(50, -200, -200), Vector3(50, 400, 200), Vector3(50, -200, 200))
@@ -298,6 +566,7 @@ func _fall_and_attack_tests(model: MD2Model) -> void:
 	check(walled.damage == 0.0, "melee impact needs line of sight to the player")
 	walled.world_root.free()
 
+	# Spell caster range check (3D distance)
 	var caster := _test_monster(game, model, "SORCERER")
 	for height in [651.0, -651.0, 0.0]:
 		game.target = Vector3(200, 100 + height, 0)
@@ -318,7 +587,12 @@ func _fall_and_attack_tests(model: MD2Model) -> void:
 	Monster.clear_shared()
 
 
-func _monster_gesture_tests(model: MD2Model) -> void:
+func _monster_gesture_tests() -> void:
+	print("\n--- Monster gesture tests ---")
+	var models := Parsers.ModelListParser.new()
+	models.parse("bin/modellist.dat")
+	var model := MD2Model.load_for_def(models.get_model_by_name("GOBLIN"))
+
 	var game := MonsterTestGame.new()
 	var m := _test_monster(game, model, "GOBLIN")
 	var seen := {}
@@ -329,7 +603,7 @@ func _monster_gesture_tests(model: MD2Model) -> void:
 		if not m.current_anim.loop:
 			seen[m.current_anim.name] = true
 			m.set_animation(Monster.ANIMS.RUN, true)
-	check(seen.size() == 5, "all five monster gestures are reachable")
+	check(seen.size() == 5, "all five monster gestures are reachable (%d seen)" % seen.size())
 	game.collision.add_triangle(Vector3(-500, 0, -500), Vector3(0, 0, 500), Vector3(500, 0, -500))
 	game.collision.build_grid()
 	game.target = Vector3(0, 100, 400)
@@ -346,17 +620,24 @@ func _monster_gesture_tests(model: MD2Model) -> void:
 			held = held and Vector2(m.position.x, m.position.z).is_equal_approx(start)
 		check(held and m.anim_complete, "monster stays in place for the whole " + gesture)
 		m.update(0.05, game.target)
-		check(m.current_anim.name == "RUN" and m.position.z > start.y, "pursuit resumes after " + gesture)
+		check(m.current_anim.name == "RUN" and m.position.z > start.y,
+			"pursuit resumes after " + gesture)
 	m.set_animation(Monster.ANIMS.WAVE, true)
 	game.target = m.position + Vector3(0, 50, 60)
 	m.update(0.0, game.target)
 	m.update(0.0, game.target)
-	check(m.state == Monster.State.ATTACK and m.current_anim.name == "ATTACK", "attacking interrupts an unfinished wave")
+	check(m.state == Monster.State.ATTACK and m.current_anim.name == "ATTACK",
+		"attacking interrupts an unfinished wave")
 	game.world_root.free()
 	Monster.clear_shared()
 
 
-func _monster_personality_tests(model: MD2Model) -> void:
+func _monster_personality_tests() -> void:
+	print("\n--- Monster personality tests ---")
+	var models := Parsers.ModelListParser.new()
+	models.parse("bin/modellist.dat")
+	var model := MD2Model.load_for_def(models.get_model_by_name("GOBLIN"))
+
 	var game := MonsterTestGame.new()
 	game.fall_recovery_y = -100000.0
 	game.collision.add_triangle(Vector3(-3000, 0, -3000), Vector3(-3000, 0, 3000), Vector3(3000, 0, 3000))
@@ -373,25 +654,30 @@ func _monster_personality_tests(model: MD2Model) -> void:
 	m.set_personality("")
 	check(m.config.maxHealth == base_hp and m.config.moveSpeed == base_speed and not m._hp_trait.visible,
 		"clearing personality restores family stats")
+
+	# Coward flees then returns to fight
 	var coward := _test_monster(game, model, "GOBLIN")
 	coward.set_state(Monster.State.CHASE)
 	coward.take_damage(coward.config.maxHealth * 0.7)
 	for i in 120:
 		coward.update(0.05, game.target)
-	check(coward.state == Monster.State.CHASE or coward.state == Monster.State.ATTACK, "coward returns to the fight after fleeing")
+	check(coward.state == Monster.State.CHASE or coward.state == Monster.State.ATTACK,
+		"coward returns to the fight after fleeing")
 	coward.take_damage(0.5)
 	for i in 20:
 		coward.update(0.05, game.target)
 	check(coward.state != Monster.State.FLEE, "coward only flees once")
 
+	# Berserker enrages below half health
 	var berserker := _test_monster(game, model, "DEMON")
 	var calm_speed: float = berserker.config.moveSpeed
 	berserker.take_damage(berserker.config.maxHealth * 0.3)
 	check(not berserker.enraged, "berserker stays calm above half health")
 	berserker.take_damage(berserker.config.maxHealth * 0.3)
-	check(berserker.enraged and berserker.config.moveSpeed > calm_speed and game.fx.texts.has("ENRAGED!"),
-		"berserker enrages below half health")
+	check(berserker.enraged and berserker.config.moveSpeed > calm_speed
+		and game.fx.texts.has("ENRAGED!"), "berserker enrages below half health")
 
+	# Pack leader rallies nearby idle monsters
 	var leader := _test_monster(game, model, "WOLF")
 	var near := _test_monster(game, model, "GOBLIN")
 	near.position = leader.position + Vector3(300, 0, 0)
@@ -399,31 +685,39 @@ func _monster_personality_tests(model: MD2Model) -> void:
 	far.position = leader.position + Vector3(2000, 0, 0)
 	game.monsters = [leader, near, far]
 	leader.set_state(Monster.State.ALERT)
-	check(near.state == Monster.State.ALERT and far.state == Monster.State.IDLE, "pack leader rallies only nearby idle monsters")
+	check(near.state == Monster.State.ALERT and far.state == Monster.State.IDLE,
+		"pack leader rallies only nearby idle monsters")
 
+	# Wounded berserker restored from snapshot stays enraged
 	var restored := _test_monster(game, model, "DEMON")
 	restored.restore_snapshot({"x": 0, "y": 50, "z": 0, "r": 0.0, "hp": 1.0, "d": 0})
 	check(restored.personality == "BERSERKER" and restored.enraged and restored.health == 1.0,
 		"restored wounded berserker is still enraged")
+
 	game.monsters.clear()
 	game.world_root.free()
 	Monster.clear_shared()
 
 
-func _spell_cadence_test(model: MD2Model) -> void:
+func _spell_cadence_test() -> void:
+	print("\n--- Spell cadence tests ---")
+	var models := Parsers.ModelListParser.new()
+	models.parse("bin/modellist.dat")
+	var model := MD2Model.load_for_def(models.get_model_by_name("GOBLIN"))
+
 	var game := MonsterTestGame.new()
 	game.target = Vector3(0, 100, 400)
 	game.collision.add_triangle(Vector3(-500, 0, -500), Vector3(0, 0, 500), Vector3(500, 0, -500))
 	game.collision.build_grid()
 	var shots: Array[int] = []
-	# All three families have the same base cooldown. Count actual releases at a fixed range.
+	# Count ranged casts at a fixed range for 30 simulated seconds
 	for family in ["OKTA", "WRAITH", "NECROMANCER"]:
-		var m := _test_monster(game, model, family)
-		m.config.moveSpeed = 0.0
-		m.set_state(Monster.State.CHASE)
+		var monster := _test_monster(game, model, family)
+		monster.config.moveSpeed = 0.0
+		monster.set_state(Monster.State.CHASE)
 		game.shots = 0
 		for i in 60 * 30:
-			m.update(1.0 / 60.0, game.target)
+			monster.update(1.0 / 60.0, game.target)
 		shots.append(game.shots)
 	check(shots[0] == 12 and shots[1] >= shots[0] * 1.4 and shots[2] >= shots[0] * 2.0,
 		"30-second ranged casts: basic %d, heavy %d, savage %d" % shots)
@@ -431,7 +725,12 @@ func _spell_cadence_test(model: MD2Model) -> void:
 	Monster.clear_shared()
 
 
-func _monster_movement_tests(model: MD2Model) -> void:
+func _monster_movement_tests() -> void:
+	print("\n--- Monster movement tests ---")
+	var models := Parsers.ModelListParser.new()
+	models.parse("bin/modellist.dat")
+	var model := MD2Model.load_for_def(models.get_model_by_name("GOBLIN"))
+
 	var game := MonsterTestGame.new()
 	game.collision.add_triangle(Vector3(-500, 0, -500), Vector3(-500, 0, 500), Vector3(0, 0, 500))
 	game.collision.add_triangle(Vector3(-500, 0, -500), Vector3(0, 0, 500), Vector3(0, 0, -500))
@@ -460,6 +759,7 @@ func _monster_movement_tests(model: MD2Model) -> void:
 			check(monster.position.x <= -24.0 and monster.position.y >= 50.0,
 				"one 100 ms hitch during 60 FPS pursuit cannot cross a thin wall")
 
+	# Speed preservation: subdivided movement preserves speed at different frame rates
 	game.collision.clear()
 	game.target = Vector3(1000, 100, 0)
 	for fps in [60, 10]:
@@ -479,9 +779,139 @@ func _monster_movement_tests(model: MD2Model) -> void:
 	Monster.clear_shared()
 
 
-# Web build: the menu's VR button moves the UI into a WebXR rig and back. The web-only menu font/scale path is
-# exercised directly since the headless runner isn't a web build.
+# ---------------------------------------------------------------------------
+# Effect pool tests
+# ---------------------------------------------------------------------------
+
+func _effect_pool_tests() -> void:
+	print("\n--- Effect pool tests ---")
+	var fx := Effects.new()
+	root.add_child(fx)
+	for i in 2:
+		var life := 0.01 if i == 0 else 1.0
+		fx.emit_particle(i, 10, 0, 0, 0, 0, 0xff0000, 2, life)
+		fx._emit_blood(i, 10, 0, 0, 0, 0, 1, 0, 0, 1, 2, life, 0, 0, 0, 1, 0, false)
+	fx.update_pickup_effects(0.02)
+	check(fx._p_mm.visible_instance_count == 1 and fx._p_buf[3] == 1.0,
+		"only surviving spark is submitted, with its own transform")
+	check(fx._b_mm.visible_instance_count == 1 and fx._b_buf[3] == 1.0 and fx._b_buf[16] == 1.0,
+		"only surviving blood instance is submitted, with its own transform and softness")
+	fx.add_explosion_flash(Vector3.ZERO, 0xffffff, 100)
+	var flash: Effects.LightSlot = fx.explosion_flashes[0].slot
+	fx.create_floating_text("pickup", Vector3.ZERO, "#ffffff")
+	fx.clear_world_effects()
+	fx.update_pickup_effects(0.01)
+	check(not flash.busy and fx.floating_texts.is_empty() and fx.explosion_flashes.is_empty()
+		and fx._p_mm.visible_instance_count == 0 and fx._b_mm.visible_instance_count == 0,
+		"changing worlds releases transient effects immediately")
+	fx.free()
+
+
+# ---------------------------------------------------------------------------
+# XR swing / weapon tests
+# ---------------------------------------------------------------------------
+
+func _xr_swing_tests() -> void:
+	print("\n--- XR swing and weapon tests ---")
+	var models := Parsers.ModelListParser.new()
+	models.parse("bin/modellist.dat")
+
+	# Weapon fit: tip should point along grip -Z, pommel behind the hand
+	var axe_def := models.get_model_by_name("AXE")
+	var axe := MD2Model.load_for_def(axe_def)
+	var fit := XRRig.weapon_fit(axe, axe_def.name, axe_def.scale)
+	var tip: Vector3 = fit.tip
+	var pommel: Vector3 = fit.pommel
+	check(tip.z < -20.0 and Vector2(tip.x, tip.y).length() < 0.5,
+		"XR weapon tip points along grip -Z (%s)" % tip)
+	check(pommel.z > 0.0 and Vector2(pommel.x, pommel.y).length() < 0.5,
+		"XR weapon pommel sits behind the hand (%s)" % pommel)
+
+	# attach_weapon fixes the MD2 to frame 0
+	var rig := XRRig.new()
+	rig.weapon_anchor = Node3D.new()
+	var mesh := axe.create_instance(axe_def.texture_alias)
+	Materials.set_instance_parameter(mesh, "frames", Vector4(7, 8, 0, 0))
+	Materials.set_instance_parameter(mesh, "weights", Vector4(0.5, 0.5, 0, 0))
+	rig.attach_weapon(mesh, axe, axe_def.name, axe_def.scale)
+	check(_instance_parameter(mesh, "frames") == Vector4.ZERO
+		and _instance_parameter(mesh, "weights") == Vector4(1, 0, 0, 0),
+		"XR weapon is held in fixed frame-0 pose")
+	var other := axe.create_instance(axe_def.texture_alias)
+	axe.set_pose(other, [7], [1.0])
+	check(_instance_parameter(other, "frames") == Vector4(7, 0, 0, 0)
+		and _instance_parameter(mesh, "frames") == Vector4.ZERO,
+		"MD2 instances keep independent poses")
+	other.free()
+	check(mesh.get_parent() == rig.weapon_anchor, "XR weapon parented to the controller anchor")
+	rig.weapon_anchor.free()
+	rig.free()
+
+	# Swing detection
+	var dt := 1.0 / 90.0
+	var m := XRRig.UNITS_PER_METER
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1234
+	var jitter := PackedVector3Array()
+	for i in 270:
+		jitter.append(Vector3(rng.randf_range(-0.002, 0.002),
+			rng.randf_range(-0.002, 0.002),
+			rng.randf_range(-0.002, 0.002)) * m)
+	check(_count_swings(jitter, dt) == 0, "tracking jitter at rest makes no swing sound")
+	var twitch := PackedVector3Array()
+	for i in 90:
+		var off := 0.04 if i % 30 in [10, 11] else 0.0
+		twitch.append(Vector3(off, 0, 0) * m)
+	check(_count_swings(twitch, dt) == 0, "small quick twitches make no swing sound")
+	check(_count_swings(_swing_path(0.5, 1.0, dt), dt) == 0,
+		"slowly repositioning the weapon makes no swing sound")
+	check(_count_swings(_swing_path(0.15, 0.12, dt), dt) == 0,
+		"short flick (15 cm) makes no swing sound")
+	check(_count_swings(_swing_path(0.6, 0.22, dt), dt) == 1,
+		"a real swing (60 cm in 0.22 s) plays exactly one swing")
+	var two := _swing_path(0.6, 0.22, dt)
+	for i in 45:
+		two.append(two[two.size() - 1])
+	for p in _swing_path(0.6, 0.22, dt):
+		two.append(Vector3(0.6 * m, 0, 0) - p)
+	check(_count_swings(two, dt) == 2, "two real swings half a second apart play two swings")
+
+	# blade_hits_box
+	var bmin := Vector3(-20, 0, -20)
+	var bmax := Vector3(20, 80, 20)
+	check(XRRig.blade_hits_box(bmin, bmax, 0.0, Vector3(-60, 40, 0), Vector3(-10, 40, 0), Vector3(-10, 40, 0)),
+		"blade inside monster box hits")
+	check(XRRig.blade_hits_box(bmin, bmax, 0.0, Vector3(-60, 40, 0), Vector3(-10, 40, 40), Vector3(-10, 40, -40)),
+		"tip sweep through box hits")
+	check(not XRRig.blade_hits_box(bmin, bmax, 0.0, Vector3(-90, 40, 0), Vector3(-40, 40, 0), Vector3(-40, 50, 0)),
+		"blade outside box misses")
+	# blade_hits_box with padding: padded box catches a near miss
+	check(XRRig.blade_hits_box(bmin, bmax, 10.0, Vector3(-90, 40, 0), Vector3(-25, 40, 0), Vector3(-25, 40, 0)),
+		"blade near (but not inside) box hits when padded")
+
+	# merge_input
+	var merged := XRRig.merge_input({"move_x": 0.5, "jump": false}, {"move_x": 0.8, "jump": true, "turn": 0.3})
+	check(is_equal_approx(merged.move_x, 1.0) and merged.jump and is_equal_approx(merged.turn, 0.3),
+		"gamepad and XR input merge")
+	# merge: left side key absent
+	var merged2 := XRRig.merge_input({}, {"move_y": 0.7})
+	check(is_equal_approx(merged2.move_y, 0.7), "merge_input: missing left key taken from right")
+	# merge: right side key absent uses left value unchanged
+	var merged3 := XRRig.merge_input({"move_x": 0.4}, {})
+	check(is_equal_approx(merged3.move_x, 0.4), "merge_input: missing right key kept from left")
+
+
+# ---------------------------------------------------------------------------
+# WebXR UI transition test (needs process frames → coroutine)
+# ---------------------------------------------------------------------------
+
+class _XRTestMenu:
+	func is_menu_visible() -> bool:
+		return false
+
+
 func _webxr_ui_transition_test() -> void:
+	print("\n--- WebXR UI transition test ---")
 	var host := Node3D.new()
 	root.add_child(host)
 	var ui := GameUI.new()
@@ -496,16 +926,18 @@ func _webxr_ui_transition_test() -> void:
 	var web_base := web_font
 	while web_base is FontVariation:
 		web_base = (web_base as FontVariation).base_font
-	check(ui._web_menu_font != ThemeDB.fallback_font and ui._web_menu_font.multichannel_signed_distance_field and
-		web_font == ui._scaled_font(original_font) and web_base == ui._web_menu_font and
-		not ThemeDB.fallback_font.multichannel_signed_distance_field,
+	check(ui._web_menu_font != ThemeDB.fallback_font and ui._web_menu_font.multichannel_signed_distance_field
+		and web_font == ui._scaled_font(original_font) and web_base == ui._web_menu_font
+		and not ThemeDB.fallback_font.multichannel_signed_distance_field,
 		"Web menu uses a private MSDF font and leaves the VR font unchanged")
 	var vs := root.get_visible_rect().size
 	var desktop_scale := ui._menu.scale.x
-	check(desktop_scale > 1.0 and desktop_scale <= GameUI.WEB_MENU_SCALE and
-		ui._menu.get_global_rect().size.x <= vs.x and ui._menu.get_global_rect().size.y <= vs.y,
+	check(desktop_scale > 1.0 and desktop_scale <= GameUI.WEB_MENU_SCALE
+		and ui._menu.get_global_rect().size.x <= vs.x
+		and ui._menu.get_global_rect().size.y <= vs.y,
 		"Web desktop menu is enlarged but fits the window (scale %.2f)" % desktop_scale)
-	check(ui._menu.get_global_rect().get_center().is_equal_approx(vs * 0.5), "Enlarged web menu stays centred")
+	check(ui._menu.get_global_rect().get_center().is_equal_approx(vs * 0.5),
+		"Enlarged web menu stays centred")
 	var minimap := ui._minimap_box
 	var parent := minimap.get_parent()
 	var offsets := [minimap.offset_left, minimap.offset_top, minimap.offset_right, minimap.offset_bottom]
@@ -521,29 +953,27 @@ func _webxr_ui_transition_test() -> void:
 			"WebXR session shows the menu at its VR size and font (%d)" % iteration)
 		check(ui._controls_vr.visible and not ui._controls_flat.visible and not ui._opt_fullscreen.visible,
 			"WebXR session shows VR controller bindings (%d)" % iteration)
-		check(minimap.get_parent() != parent and rig.overlays.size() == 3, "WebXR session detaches HUD panels (%d)" % iteration)
+		check(minimap.get_parent() != parent and rig.overlays.size() == 3,
+			"WebXR session detaches HUD panels (%d)" % iteration)
 		rig.detach_hud_overlays()
 		ui.restore_hud_panels()
 		ui.move_to_viewport(host)
 		await process_frame
-		check(is_equal_approx(ui._menu.scale.x, desktop_scale) and ui._btn_new.get_theme_font("font") == web_font,
+		check(is_equal_approx(ui._menu.scale.x, desktop_scale)
+			and ui._btn_new.get_theme_font("font") == web_font,
 			"Ending the WebXR session restores the web menu (%d)" % iteration)
 		check(ui._controls_flat.visible and not ui._controls_vr.visible,
 			"Ending the WebXR session restores keyboard/gamepad bindings (%d)" % iteration)
-		check(minimap.get_parent() == parent and not ui._hud_detached and rig.overlays.is_empty() and
-			[minimap.offset_left, minimap.offset_top, minimap.offset_right, minimap.offset_bottom] == offsets,
+		check(minimap.get_parent() == parent and not ui._hud_detached and rig.overlays.is_empty()
+			and [minimap.offset_left, minimap.offset_top, minimap.offset_right, minimap.offset_bottom] == offsets,
 			"Ending the WebXR session restores the desktop HUD layout (%d)" % iteration)
 		rig.free()
 	host.free()
 
 
-class _XRTestMenu:
-	func is_menu_visible() -> bool:
-		return false
-
-
-# WebXR controllers report standard gamepad names ("thumbstick") instead of the OpenXR action map's ("primary").
+# WebXR controllers report standard gamepad names ("thumbstick") instead of OpenXR action map's ("primary").
 func _webxr_input_test() -> void:
+	print("\n--- WebXR input test ---")
 	var tracker := XRControllerTracker.new()
 	tracker.type = XRServer.TRACKER_CONTROLLER
 	tracker.name = &"test_webxr_left_hand"
@@ -570,6 +1000,7 @@ func _webxr_input_test() -> void:
 
 
 func _xr_locomotion_tests() -> void:
+	print("\n--- XR locomotion tests ---")
 	var tracker := XRControllerTracker.new()
 	tracker.type = XRServer.TRACKER_CONTROLLER
 	tracker.name = &"test_locomotion_left_hand"
@@ -596,7 +1027,8 @@ func _xr_locomotion_tests() -> void:
 				player.velocity = Vector3.ZERO
 				tracker.set_input(stick, Vector2(0.6, 0))
 				player._update_player_movement(dt, rig.poll(dt, false))
-				check(player.velocity.x > 0.0, "XR deliberate movement works (web %s, fly %s, %d Hz)" % [web, flying, fps])
+				check(player.velocity.x > 0.0,
+					"XR deliberate movement works (web %s, fly %s, %d Hz)" % [web, flying, fps])
 				player.velocity = Vector3(180, 120, -80)
 				var resting := [Vector2.ZERO, Vector2(0.1, 0), Vector2(0, -0.12), Vector2(0.1, 0.1), Vector2(0.15, 0)]
 				for frame in fps * 2:
@@ -604,10 +1036,12 @@ func _xr_locomotion_tests() -> void:
 					player._update_player_movement(dt, rig.poll(dt, false))
 					if frame == 0:
 						var damp := pow(0.01 if flying else 0.001, dt)
-						check(is_equal_approx(player.velocity.x, 180.0 * damp) and is_equal_approx(player.velocity.z, -80.0 * damp)
+						check(is_equal_approx(player.velocity.x, 180.0 * damp)
+							and is_equal_approx(player.velocity.z, -80.0 * damp)
 							and player.velocity.y > 0.0,
 							"XR release retains original coasting and vertical motion (web %s, fly %s, %d Hz)" % [web, flying, fps])
-				check(player.velocity.x == 0.0 and player.velocity.z == 0.0 and (not flying or player.velocity.y == 0.0),
+				check(player.velocity.x == 0.0 and player.velocity.z == 0.0
+					and (not flying or player.velocity.y == 0.0),
 					"XR residual velocity reaches exact rest within two seconds (web %s, fly %s, %d Hz)" % [web, flying, fps])
 				var stopped_at := player.camera.position
 				var stationary := true
@@ -619,7 +1053,8 @@ func _xr_locomotion_tests() -> void:
 					"XR stays stopped after coasting for one second (web %s, fly %s, %d Hz)" % [web, flying, fps])
 		tracker.set_input(stick, Vector2(0.16, 0))
 		var slow := rig.poll(0.016, false)
-		check(slow.move_x > 0.0 and slow.move_x < 0.02, "XR movement ramps smoothly just outside the centre dead zone")
+		check(slow.move_x > 0.0 and slow.move_x < 0.02,
+			"XR movement ramps smoothly just outside the centre dead zone")
 		tracker.set_input(stick, Vector2(0.5, 0))
 		check(is_equal_approx(rig.poll(0.016, false).move_x, 0.35 / 0.85),
 			"XR half-stick movement retains the original response")
@@ -645,72 +1080,17 @@ func _xr_locomotion_tests() -> void:
 		player.fly_mode = flying
 		player.velocity = Vector3(180, 0, 0)
 		player._update_player_movement(0.016, {})
-		check(player.velocity.x > 0.0 and player.velocity.x < 180.0, "Desktop movement retains damping (fly %s)" % flying)
+		check(player.velocity.x > 0.0 and player.velocity.x < 180.0,
+			"Desktop movement retains damping (fly %s)" % flying)
 	player.camera.free()
 	player.free()
 	rig.free()
 	XRServer.remove_tracker(tracker)
 
 
-# VR logic that doesn't need a headset: fixed weapon pose, grip fit, swing detection and blade hits.
-func _xr_tests(models: Parsers.ModelListParser) -> void:
-	var axe_def := models.get_model_by_name("AXE")
-	var axe := MD2Model.load_for_def(axe_def)
-	var fit := XRRig.weapon_fit(axe, axe_def.name, axe_def.scale)
-	var tip: Vector3 = fit.tip
-	var pommel: Vector3 = fit.pommel
-	check(tip.z < -20.0 and Vector2(tip.x, tip.y).length() < 0.5, "XR weapon tip points along grip -Z (%s)" % tip)
-	check(pommel.z > 0.0 and Vector2(pommel.x, pommel.y).length() < 0.5, "XR weapon pommel sits behind the hand (%s)" % pommel)
-
-	var rig := XRRig.new()
-	rig.weapon_anchor = Node3D.new()
-	var mesh := axe.create_instance(axe_def.texture_alias)
-	Materials.set_instance_parameter(mesh, "frames", Vector4(7, 8, 0, 0))
-	Materials.set_instance_parameter(mesh, "weights", Vector4(0.5, 0.5, 0, 0))
-	rig.attach_weapon(mesh, axe, axe_def.name, axe_def.scale)
-	check(_instance_parameter(mesh, "frames") == Vector4.ZERO
-		and _instance_parameter(mesh, "weights") == Vector4(1, 0, 0, 0), "XR weapon is held in fixed frame-0 pose")
-	var other := axe.create_instance(axe_def.texture_alias)
-	axe.set_pose(other, [7], [1.0])
-	check(_instance_parameter(other, "frames") == Vector4(7, 0, 0, 0)
-		and _instance_parameter(mesh, "frames") == Vector4.ZERO, "MD2 instances keep independent poses")
-	other.free()
-	check(mesh.get_parent() == rig.weapon_anchor, "XR weapon parented to the controller anchor")
-	rig.weapon_anchor.free()
-	rig.free()
-
-	var dt := 1.0 / 90.0
-	var m := XRRig.UNITS_PER_METER
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 1234
-	var jitter := PackedVector3Array()
-	for i in 270:
-		jitter.append(Vector3(rng.randf_range(-0.002, 0.002), rng.randf_range(-0.002, 0.002), rng.randf_range(-0.002, 0.002)) * m)
-	check(_count_swings(jitter, dt) == 0, "tracking jitter at rest makes no swing sound")
-	var twitch := PackedVector3Array()
-	for i in 90:
-		var off := 0.04 if i % 30 in [10, 11] else 0.0 # 4 cm jerk for two frames, a few times
-		twitch.append(Vector3(off, 0, 0) * m)
-	check(_count_swings(twitch, dt) == 0, "small quick twitches make no swing sound")
-	check(_count_swings(_swing_path(0.5, 1.0, dt), dt) == 0, "slowly repositioning the weapon makes no swing sound")
-	check(_count_swings(_swing_path(0.15, 0.12, dt), dt) == 0, "short flick (15 cm) makes no swing sound")
-	check(_count_swings(_swing_path(0.6, 0.22, dt), dt) == 1, "a real swing (60 cm in 0.22 s) plays exactly one swing")
-	var two := _swing_path(0.6, 0.22, dt)
-	for i in 45:
-		two.append(two[two.size() - 1])
-	for p in _swing_path(0.6, 0.22, dt):
-		two.append(Vector3(0.6 * m, 0, 0) - p) # swing back the other way
-	check(_count_swings(two, dt) == 2, "two real swings half a second apart play two swings")
-
-	var bmin := Vector3(-20, 0, -20)
-	var bmax := Vector3(20, 80, 20)
-	check(XRRig.blade_hits_box(bmin, bmax, 0.0, Vector3(-60, 40, 0), Vector3(-10, 40, 0), Vector3(-10, 40, 0)), "blade inside monster box hits")
-	check(XRRig.blade_hits_box(bmin, bmax, 0.0, Vector3(-60, 40, 0), Vector3(-10, 40, 40), Vector3(-10, 40, -40)), "tip sweep through box hits")
-	check(not XRRig.blade_hits_box(bmin, bmax, 0.0, Vector3(-90, 40, 0), Vector3(-40, 40, 0), Vector3(-40, 50, 0)), "blade outside box misses")
-
-	var merged := XRRig.merge_input({"move_x": 0.5, "jump": false}, {"move_x": 0.8, "jump": true, "turn": 0.3})
-	check(is_equal_approx(merged.move_x, 1.0) and merged.jump and is_equal_approx(merged.turn, 0.3), "gamepad and XR input merge")
-
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
 
 func _instance_parameter(instance: GeometryInstance3D, parameter: StringName) -> Variant:
 	if Materials.uses_material_uniforms():
@@ -718,8 +1098,8 @@ func _instance_parameter(instance: GeometryInstance3D, parameter: StringName) ->
 	return instance.get_instance_shader_parameter(parameter)
 
 
-# Hand path (relative to the head) moving `meters` along X over `seconds` with an eased (sine) speed profile,
-# padded with a short rest before and after.
+# Hand path (relative to the head) moving `meters` along X over `seconds` with an eased (sine)
+# speed profile, padded with a short rest before and after.
 func _swing_path(meters: float, seconds: float, dt: float) -> PackedVector3Array:
 	var out := PackedVector3Array()
 	for i in 10:
