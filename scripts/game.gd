@@ -1033,36 +1033,12 @@ class MeshBucket:
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var uvs := PackedVector2Array()
-	var tangents := PackedFloat32Array()
 
 	# Adds a triangle given in three.js order; it is stored as (0, 2, 1) so three.js front faces
 	# stay front faces in Godot (which uses the opposite winding).
 	func add(p0: Vector3, p1: Vector3, p2: Vector3, uv0: Vector2, uv1: Vector2, uv2: Vector2) -> void:
-		var e1 := p1 - p0
-		var e2 := p2 - p0
-		var n := e1.cross(e2)
+		var n := (p1 - p0).cross(p2 - p0)
 		n = n.normalized() if n.length_squared() > 0.0 else Vector3.UP
-		var du1 := uv1.x - uv0.x
-		var dv1 := uv1.y - uv0.y
-		var du2 := uv2.x - uv0.x
-		var dv2 := uv2.y - uv0.y
-		var det := du1 * dv2 - du2 * dv1
-		var t: Vector3
-		var w := 1.0
-		if absf(det) > 1e-12:
-			var inv_det := 1.0 / det
-			t = (e1 * dv2 - e2 * dv1) * inv_det
-			var b := (e2 * du1 - e1 * du2) * inv_det
-			t -= n * n.dot(t)
-			if t.length_squared() > 1e-12:
-				t = t.normalized()
-				w = 1.0 if n.cross(t).dot(b) >= 0.0 else -1.0
-			else:
-				t = Vector3.RIGHT if absf(n.x) < 0.9 else Vector3.UP
-				t = (t - n * n.dot(t)).normalized()
-		else:
-			t = Vector3.RIGHT if absf(n.x) < 0.9 else Vector3.UP
-			t = (t - n * n.dot(t)).normalized()
 		verts.append(p0)
 		verts.append(p2)
 		verts.append(p1)
@@ -1072,11 +1048,6 @@ class MeshBucket:
 		uvs.append(uv0)
 		uvs.append(uv2)
 		uvs.append(uv1)
-		for _k in 3:
-			tangents.append(t.x)
-			tangents.append(t.y)
-			tangents.append(t.z)
-			tangents.append(w)
 
 	func aabb() -> AABB:
 		var mn := verts[0]
@@ -1093,9 +1064,8 @@ func _add_surface(mesh: ArrayMesh, tex_alias: String, b: MeshBucket) -> void:
 	arrays[Mesh.ARRAY_VERTEX] = b.verts
 	arrays[Mesh.ARRAY_NORMAL] = b.normals
 	arrays[Mesh.ARRAY_TEX_UV] = b.uvs
-	arrays[Mesh.ARRAY_TANGENT] = b.tangents
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	mesh.surface_set_material(mesh.get_surface_count() - 1, Materials.get_shared_material(tex_alias, false, true))
+	mesh.surface_set_material(mesh.get_surface_count() - 1, Materials.get_shared_material(tex_alias))
 
 
 func _is_excluded(inst: Parsers.MapInstance, ids: Dictionary) -> bool:

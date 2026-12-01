@@ -27,22 +27,7 @@ void fragment() {
 }
 """
 
-const LAMBERT_FRAGMENT_TANGENT := """
-void fragment() {
-	vec4 c = albedo_color;
-	if (has_texture) {
-		c *= texture(albedo_tex, UV);
-	}
-	ALBEDO = c.rgb;
-	#ALPHA#
-	if (has_normal && ds_normal_maps) {
-		vec3 m = texture(normal_tex, UV).xyz * 2.0 - 1.0;
-		NORMAL = normalize(TANGENT * m.x + BINORMAL * m.y + NORMAL * m.z);
-	}
-}
-"""
-
-const LAMBERT_FRAGMENT_DERIV := """
+const LAMBERT_FRAGMENT := """
 void fragment() {
 	vec4 c = albedo_color;
 	if (has_texture) {
@@ -150,13 +135,12 @@ static func get_shader(kind: String) -> Shader:
 		mode += ", blend_add, depth_draw_never"
 		alpha = "ALPHA = c.a * opacity;"
 	var flat := kind.contains("_flat")
-	var use_tangent := kind.contains("_tan")
 	var code := "shader_type spatial;\n" + mode + ";\n" + LAMBERT_COMMON
 	if not flat:
 		code += NORMAL_UNIFORMS
 	if kind.begins_with("md2"):
 		code += MD2_VERTEX
-	var frag := LAMBERT_FRAGMENT_FLAT if flat else (LAMBERT_FRAGMENT_TANGENT if use_tangent else LAMBERT_FRAGMENT_DERIV)
+	var frag := LAMBERT_FRAGMENT_FLAT if flat else LAMBERT_FRAGMENT
 	code += frag.replace("#ALPHA#", alpha)
 	if kind.begins_with("phong"):
 		code += PHONG_LIGHT
@@ -274,8 +258,8 @@ static func _configure(mat: ShaderMaterial, albedo: Texture2D, normal: Texture2D
 
 
 # Shared Lambert material for a texture alias (static geometry and MD2 models).
-static func get_shared_material(tex_alias: String, md2: bool = false, has_tangents: bool = false) -> ShaderMaterial:
-	var key := ("md2|" if md2 else ("tan|" if has_tangents else "")) + tex_alias.to_lower().strip_edges()
+static func get_shared_material(tex_alias: String, md2: bool = false) -> ShaderMaterial:
+	var key := ("md2|" if md2 else "") + tex_alias.to_lower().strip_edges()
 	if _shared.has(key):
 		return _shared[key]
 	var albedo := get_texture(tex_alias) if tex_alias != "" else null
@@ -283,8 +267,6 @@ static func get_shared_material(tex_alias: String, md2: bool = false, has_tangen
 	var kind := "md2" if md2 else "world"
 	if normal == null:
 		kind += "_flat"
-	elif has_tangents:
-		kind += "_tan"
 	var mat := ShaderMaterial.new()
 	mat.shader = get_shader(kind)
 	_configure(mat, albedo, normal)
