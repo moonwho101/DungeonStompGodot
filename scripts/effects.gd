@@ -14,7 +14,6 @@ const LIGHT_REFRESH_INTERVAL := 0.1
 const NEAR_LAMP_MARGIN := 200.0
 const NEAR_LAMP_REFRESH := 100.0
 const MAX_VISIBLE_LAMPS := 256
-const GLARE_TEX_SIZE := 128
 const FLICKER_COLOUR_REF := 14.0
 const SPOT_COLOUR_REF := 0.9
 const EXPLOSION_FLASH_INTENSITY := 15000.0
@@ -42,17 +41,46 @@ void vertex() {
 }
 """
 
-# Textured glare sprite for single instances (projectiles, portals).
+# Procedural versions of the canvas "halo" and "core" glare textures.
+const GLARE_ALPHA := """
+uniform int kind = 0;
+float ramp(float r, float o0, float a0, float o1, float a1, float o2, float a2, float o3, float a3, float o4, float a4) {
+	if (r <= o0) return a0;
+	if (r <= o1) return mix(a0, a1, (r - o0) / (o1 - o0));
+	if (r <= o2) return mix(a1, a2, (r - o1) / (o2 - o1));
+	if (r <= o3) return mix(a2, a3, (r - o2) / (o3 - o2));
+	if (r <= o4) return mix(a3, a4, (r - o3) / (o4 - o3));
+	return a4;
+}
+float ramp3(float r, float a0, float o1, float a1) {
+	if (r <= o1) return mix(a0, a1, r / o1);
+	if (r <= 1.0) return mix(a1, 0.0, (r - o1) / (1.0 - o1));
+	return 0.0;
+}
+float glare_alpha(vec2 uv) {
+	vec2 p = uv * 2.0 - 1.0;
+	if (kind == 0) {
+		return ramp(length(p), 0.0, 0.55, 0.2, 0.32, 0.45, 0.12, 0.75, 0.03, 1.0, 0.0);
+	}
+	float h = abs(p.y) <= 0.05 ? ramp3(length(vec2(p.x, p.y / 0.05)), 0.9, 0.3, 0.35) : 0.0;
+	float v = abs(p.x) <= 0.05 ? ramp3(length(vec2(p.x / 0.05, p.y)), 0.7, 0.3, 0.25) : 0.0;
+	float c = ramp(length(p), 0.0, 1.0, 0.12, 0.9, 0.3, 0.3, 0.6, 0.05, 1.0, 0.0);
+	float a = h;
+	a = a + v * (1.0 - a);
+	return a + c * (1.0 - a);
+}
+"""
+
 const GLARE_SHADER := """
 shader_type spatial;
 render_mode blend_add, unshaded, depth_draw_never, cull_disabled#FOG#;
-uniform sampler2D glare_tex : filter_linear, repeat_disable;
 instance uniform vec4 tint : source_color = vec4(1.0);
 instance uniform float opacity = 1.0;
 #BILLBOARD#
+#GLARE_ALPHA#
 void fragment() {
 	ALBEDO = tint.rgb;
-	ALPHA = texture(glare_tex, UV).r * opacity;
+	ALPHA = glare_alpha(UV) * opacity;
 }
 """
 
@@ -60,11 +88,11 @@ void fragment() {
 const LAMP_GLARE_SHADER := """
 shader_type spatial;
 render_mode blend_add, unshaded, depth_draw_never, cull_disabled, fog_disabled;
-uniform sampler2D glare_tex : filter_linear, repeat_disable;
 #BILLBOARD#
+#GLARE_ALPHA#
 void fragment() {
 	ALBEDO = COLOR.rgb;
-	ALPHA = texture(glare_tex, UV).r * COLOR.a;
+	ALPHA = glare_alpha(UV) * COLOR.a;
 }
 """
 
@@ -136,7 +164,6 @@ var _near_center := Vector3.INF
 var explosion_flashes: Array = []
 
 var _glare_materials: Dictionary = {}
-var _glare_textures: Array[ImageTexture] = []
 var _halo_mm: MultiMesh
 var _core_mm: MultiMesh
 var _halo_buf := PackedFloat32Array()
@@ -225,57 +252,9 @@ func _ready() -> void:
 	_text_font = SystemFont.new()
 	_text_font.font_names = PackedStringArray(["Arial", "Segoe UI", "sans-serif"])
 	_text_font.font_weight = 900
-	_init_glare_textures()
 	_init_lamp_glares()
 	_init_particles()
 	_init_blood()
-
-
-static func _ramp5(r: float, o0: float, a0: float, o1: float, a1: float, o2: float, a2: float, o3: float, a3: float, o4: float, a4: float) -> float:
-	if r <= o0:
-		return a0
-	if r <= o1:
-		return lerpf(a0, a1, (r - o0) / (o1 - o0))
-	if r <= o2:
-		return lerpf(a1, a2, (r - o1) / (o2 - o1))
-	if r <= o3:
-		return lerpf(a2, a3, (r - o2) / (o3 - o2))
-	if r <= o4:
-		return lerpf(a3, a4, (r - o3) / (o4 - o3))
-	return a4
-
-
-static func _ramp3(r: float, a0: float, o1: float, a1: float) -> float:
-	if r <= o1:
-		return lerpf(a0, a1, r / o1)
-	if r <= 1.0:
-		return lerpf(a1, 0.0, (r - o1) / (1.0 - o1))
-	return 0.0
-
-
-func _init_glare_textures() -> void:
-	for kind in 2:
-		var bytes := PackedByteArray()
-		bytes.resize(GLARE_TEX_SIZE * GLARE_TEX_SIZE)
-		var inv := 1.0 / float(GLARE_TEX_SIZE)
-		for y in GLARE_TEX_SIZE:
-			var py := ((y + 0.5) * inv) * 2.0 - 1.0
-			for x in GLARE_TEX_SIZE:
-				var px := ((x + 0.5) * inv) * 2.0 - 1.0
-				var r := sqrt(px * px + py * py)
-				var a: float
-				if kind == 0:
-					a = _ramp5(r, 0.0, 0.55, 0.2, 0.32, 0.45, 0.12, 0.75, 0.03, 1.0, 0.0)
-				else:
-					var h := _ramp3(sqrt(px * px + (py / 0.05) * (py / 0.05)), 0.9, 0.3, 0.35) if absf(py) <= 0.05 else 0.0
-					var v := _ramp3(sqrt((px / 0.05) * (px / 0.05) + py * py), 0.7, 0.3, 0.25) if absf(px) <= 0.05 else 0.0
-					var c := _ramp5(r, 0.0, 1.0, 0.12, 0.9, 0.3, 0.3, 0.6, 0.05, 1.0, 0.0)
-					a = h
-					a = a + v * (1.0 - a)
-					a = a + c * (1.0 - a)
-				bytes[y * GLARE_TEX_SIZE + x] = clampi(roundi(a * 255.0), 0, 255)
-		var img := Image.create_from_data(GLARE_TEX_SIZE, GLARE_TEX_SIZE, false, Image.FORMAT_L8, bytes)
-		_glare_textures.append(ImageTexture.create_from_image(img))
 
 
 func _init_lamp_glares() -> void:
@@ -283,7 +262,7 @@ func _init_lamp_glares() -> void:
 	_halo_buf.fill(0.0)
 	_core_buf.resize(MAX_VISIBLE_LAMPS * 16)
 	_core_buf.fill(0.0)
-	var sh := _billboard_shader(LAMP_GLARE_SHADER)
+	var sh := _billboard_shader(LAMP_GLARE_SHADER.replace("#GLARE_ALPHA#", GLARE_ALPHA))
 	for kind in 2:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -295,7 +274,7 @@ func _init_lamp_glares() -> void:
 		mmi.multimesh = mm
 		var mat := ShaderMaterial.new()
 		mat.shader = sh
-		mat.set_shader_parameter("glare_tex", _glare_textures[kind])
+		mat.set_shader_parameter("kind", kind)
 		mat.render_priority = 10 + kind
 		mmi.material_override = mat
 		mmi.custom_aabb = AABB(Vector3(-1e6, -1e6, -1e6), Vector3(2e6, 2e6, 2e6))
@@ -322,8 +301,8 @@ func glare_material(kind: int, fog: bool, priority: int = 0) -> ShaderMaterial:
 	if _glare_materials.has(key):
 		return _glare_materials[key]
 	var mat := ShaderMaterial.new()
-	mat.shader = _billboard_shader(GLARE_SHADER.replace("#FOG#", "" if fog else ", fog_disabled"))
-	mat.set_shader_parameter("glare_tex", _glare_textures[kind])
+	mat.shader = _billboard_shader(GLARE_SHADER.replace("#FOG#", "" if fog else ", fog_disabled").replace("#GLARE_ALPHA#", GLARE_ALPHA))
+	mat.set_shader_parameter("kind", kind)
 	mat.render_priority = priority
 	_glare_materials[key] = mat
 	return mat
