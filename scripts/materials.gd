@@ -122,7 +122,7 @@ const LAMBERT_LIGHT := """
 // Keep the light product in full precision. Mobile's built-in Lambert path drops
 // attenuation below FP16's normal minimum, even with our high-energy world-unit lights.
 void light() {
-	DIFFUSE_LIGHT += LIGHT_COLOR * (ATTENUATION * max(dot(NORMAL, LIGHT), 0.0) * 0.318309886);
+	DIFFUSE_LIGHT += (ATTENUATION * LIGHT_COLOR) * max(dot(NORMAL, LIGHT), 0.0) / PI;
 }
 """
 
