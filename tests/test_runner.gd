@@ -173,6 +173,45 @@ func _collision_unit_tests() -> void:
 	check(is_equal_approx(cw2.ta[0].y, 50.0), "offset_triangles_y shifts vertex A")
 	check(is_equal_approx(cw2.tb[0].y, 50.0), "offset_triangles_y shifts vertex B")
 
+	# Box spatial index: lazy append and in-place mutation via boxes_changed()
+	var cw3 := CollisionWorld.new()
+	var b1 := CollisionWorld.Box.new()
+	b1.expand(Vector3(0, 0, 0))
+	b1.expand(Vector3(40, 40, 40))
+	cw3.boxes.append(b1)
+	var b2 := CollisionWorld.Box.new()
+	b2.expand(Vector3(1000, 0, 1000))
+	b2.expand(Vector3(1040, 40, 1040))
+	cw3.boxes.append(b2)
+	check(cw3.gather_nearby_boxes(Vector3(-10, -10, -10), Vector3(50, 50, 50)).size() == 1,
+		"box spatial index returns only overlapping box")
+	b2.min = Vector3(10, 0, 10)
+	b2.max = Vector3(30, 30, 30)
+	cw3.boxes_changed()
+	check(cw3.gather_nearby_boxes(Vector3(-10, -10, -10), Vector3(50, 50, 50)).size() == 2,
+		"boxes_changed() reindexes mutated box")
+
+	# Actor spatial index: negative coordinates and cell moves
+	var cw4 := CollisionWorld.new()
+	var mock_script := GDScript.new()
+	mock_script.source_code = "extends RefCounted\nvar position := Vector3.ZERO\nvar actor_cell := 0\n"
+	mock_script.reload()
+	var ma = mock_script.new()
+	ma.position = Vector3(-200, 0, -200)
+	var mb = mock_script.new()
+	mb.position = Vector3(800, 0, 800)
+	var actors := [ma, mb]
+	cw4.index_actors(actors)
+	check(cw4.gather_nearby_actors(actors, -200.0, -200.0, 60.0).size() == 1,
+		"actor spatial index finds only nearby actor at negative coords")
+	var old_cell: int = mb.actor_cell
+	var new_cell := CollisionWorld.actor_cell(-190.0, -190.0)
+	mb.position = Vector3(-190, 0, -190)
+	mb.actor_cell = new_cell
+	cw4.actor_moved(mb, old_cell, new_cell)
+	check(cw4.gather_nearby_actors(actors, -200.0, -200.0, 60.0).size() == 2,
+		"actor_moved() updates actor cell index")
+
 
 func _generator_unit_tests() -> void:
 	print("\n--- DungeonGenerator unit tests ---")

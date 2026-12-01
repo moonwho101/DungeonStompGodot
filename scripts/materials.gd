@@ -5,12 +5,26 @@ extends RefCounted
 
 const LAMBERT_COMMON := """
 uniform sampler2D albedo_tex : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D normal_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec4 albedo_color = vec4(1.0);
 uniform float opacity = 1.0;
 uniform bool has_texture = false;
+"""
+
+const NORMAL_UNIFORMS := """
+uniform sampler2D normal_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool has_normal = false;
 global uniform bool ds_normal_maps;
+"""
+
+const LAMBERT_FRAGMENT_FLAT := """
+void fragment() {
+	vec4 c = albedo_color;
+	if (has_texture) {
+		c *= texture(albedo_tex, UV);
+	}
+	ALBEDO = c.rgb;
+	#ALPHA#
+}
 """
 
 const LAMBERT_FRAGMENT := """
@@ -105,12 +119,14 @@ static var _normal_cache: Dictionary = {} # nm alias -> Texture2D or null
 static var _shared: Dictionary = {} # key -> ShaderMaterial
 static var _fallback: Texture2D = null
 static var _black: Texture2D = null
+static var _material_uniforms: bool = RenderingServer.get_current_rendering_method() == "gl_compatibility"
 
 
 static func get_shader(kind: String) -> Shader:
 	if _shaders.has(kind):
 		return _shaders[kind]
-	var mode := "render_mode cull_disabled, diffuse_lambert, specular_disabled"
+	# Nothing in the game casts shadows, so omit shadow sampling from every material.
+	var mode := "render_mode cull_disabled, diffuse_lambert, specular_disabled, shadows_disabled"
 	var alpha := ""
 	if kind.contains("alpha"):
 		mode += ", depth_draw_opaque"
@@ -118,10 +134,14 @@ static func get_shader(kind: String) -> Shader:
 	if kind.contains("add"):
 		mode += ", blend_add, depth_draw_never"
 		alpha = "ALPHA = c.a * opacity;"
+	var flat := kind.contains("_flat")
 	var code := "shader_type spatial;\n" + mode + ";\n" + LAMBERT_COMMON
+	if not flat:
+		code += NORMAL_UNIFORMS
 	if kind.begins_with("md2"):
 		code += MD2_VERTEX
-	code += LAMBERT_FRAGMENT.replace("#ALPHA#", alpha)
+	var frag := LAMBERT_FRAGMENT_FLAT if flat else LAMBERT_FRAGMENT
+	code += frag.replace("#ALPHA#", alpha)
 	if kind.begins_with("phong"):
 		code += PHONG_LIGHT
 	else:
@@ -133,21 +153,21 @@ static func get_shader(kind: String) -> Shader:
 
 
 static func uses_material_uniforms() -> bool:
-	return RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	return _material_uniforms
 
 
 # GLES reserves a block of 16 global slots per instance. A full dungeon exceeds
 # that hardware-limited buffer, so keep per-object data on unique materials there.
 static func instance_shader_code(code: String) -> String:
-	return code.replace("instance uniform ", "uniform ") if uses_material_uniforms() else code
+	return code.replace("instance uniform ", "uniform ") if _material_uniforms else code
 
 
 static func material_for_instance(shared: ShaderMaterial) -> ShaderMaterial:
-	return shared.duplicate() as ShaderMaterial if uses_material_uniforms() else shared
+	return shared.duplicate() as ShaderMaterial if _material_uniforms else shared
 
 
 static func set_instance_parameter(instance: GeometryInstance3D, parameter: StringName, value: Variant) -> void:
-	if uses_material_uniforms():
+	if _material_uniforms:
 		var material := instance.material_override as ShaderMaterial
 		material.set_shader_parameter(parameter, value)
 	else:
@@ -242,12 +262,14 @@ static func get_shared_material(tex_alias: String, md2: bool = false) -> ShaderM
 	var key := ("md2|" if md2 else "") + tex_alias.to_lower().strip_edges()
 	if _shared.has(key):
 		return _shared[key]
+	var albedo := get_texture(tex_alias) if tex_alias != "" else null
+	var normal := get_normal_map(tex_alias) if tex_alias != "" else null
+	var kind := "md2" if md2 else "world"
+	if normal == null:
+		kind += "_flat"
 	var mat := ShaderMaterial.new()
-	mat.shader = get_shader("md2" if md2 else "world")
-	if tex_alias != "":
-		_configure(mat, get_texture(tex_alias), get_normal_map(tex_alias))
-	else:
-		_configure(mat, null, null)
+	mat.shader = get_shader(kind)
+	_configure(mat, albedo, normal)
 	_shared[key] = mat
 	return mat
 
@@ -255,19 +277,10 @@ static func get_shared_material(tex_alias: String, md2: bool = false) -> ShaderM
 # Phong material for a 3DS material entry. `tex_name` is the map file name stored in the .3ds file.
 static func make_3ds_material(color: Color, tex_name: String, has_map: bool, opacity: float, additive: bool,
 		specular: Color = Color(0x11 / 255.0, 0x11 / 255.0, 0x11 / 255.0).srgb_to_linear(), shininess: float = 30.0) -> ShaderMaterial:
-	var kind := "phong"
-	if additive:
-		kind = "phong_add"
-	elif opacity < 1.0:
-		kind = "phong_alpha"
-	var mat := ShaderMaterial.new()
-	mat.shader = get_shader(kind)
-	mat.set_shader_parameter("opacity", opacity)
-	mat.set_shader_parameter("specular_color", Color(specular.r, specular.g, specular.b, 1.0))
-	mat.set_shader_parameter("shininess", maxf(shininess, 0.0001))
+	var tex: Texture2D = null
+	var normal: Texture2D = null
 	if has_map:
-		mat.set_shader_parameter("albedo_color", Color(1, 1, 1, 1))
-		var tex := load_first(DataPaths.texture_candidates(tex_name)) if tex_name != "" else null
+		tex = load_first(DataPaths.texture_candidates(tex_name)) if tex_name != "" else null
 		if tex == null:
 			if tex_name != "":
 				push_warning("3DS texture not found: %s (.jpg/.png in Assets/)" % tex_name)
@@ -275,7 +288,22 @@ static func make_3ds_material(color: Color, tex_name: String, has_map: bool, opa
 		var stem := tex_name.replace("\\", "/").get_file()
 		if stem.rfind(".") != -1:
 			stem = stem.substr(0, stem.rfind("."))
-		_configure(mat, tex, get_normal_map(stem))
+		normal = get_normal_map(stem)
+	var kind := "phong"
+	if additive:
+		kind = "phong_add"
+	elif opacity < 1.0:
+		kind = "phong_alpha"
+	if normal == null:
+		kind += "_flat"
+	var mat := ShaderMaterial.new()
+	mat.shader = get_shader(kind)
+	mat.set_shader_parameter("opacity", opacity)
+	mat.set_shader_parameter("specular_color", Color(specular.r, specular.g, specular.b, 1.0))
+	mat.set_shader_parameter("shininess", maxf(shininess, 0.0001))
+	if has_map:
+		mat.set_shader_parameter("albedo_color", Color(1, 1, 1, 1))
+		_configure(mat, tex, normal)
 	else:
 		mat.set_shader_parameter("albedo_color", Color(color.r, color.g, color.b, 1.0))
 		_configure(mat, null, null)

@@ -47,6 +47,7 @@ const UI_FOLLOW_SPEED := 4.0
 const OVERLAY_DISTANCE := 1.4 * UNITS_PER_METER
 const OVERLAY_PIXEL := UI_WIDTH / 1280.0 # world size of one overlay pixel (GameUI.HUD_SCALE sets the stat bar's pixels)
 const OVERLAY_SUPERSAMPLE := 2 # render overlays at this multiple of their pixel size for sharp text
+const OVERLAY_REFRESH_INTERVAL := 0.5
 const DEBUG_PANEL_ANGLES := Vector2(-38.0, 20.0) # top-left corner of the debug panel
 const MINIMAP_ANGLES := Vector2(38.0, 20.0) # top-right corner of the minimap
 const STAT_BAR_ANGLES := Vector2(0.0, -30.0) # top edge (centre) of the stat bar
@@ -78,6 +79,7 @@ var _panel_yaw := INF
 var _panel_following := true
 var _panel_was_menu := false
 var _hud_yaw := INF
+var _overlay_refresh_timer := 0.0
 var _hud_following := true
 var _prev_tip_origin := Vector3.ZERO
 var _prev_hand_rel := Vector3.ZERO
@@ -221,6 +223,9 @@ func detach_hud_overlays() -> void:
 		var control: Control = o.control
 		control.resized.disconnect(_fit_overlay.bind(o))
 		control.visibility_changed.disconnect(_sync_overlay_visibility.bind(o))
+		for item: CanvasItem in o.watched:
+			if is_instance_valid(item):
+				item.draw.disconnect(_render_overlay.bind(o))
 	overlays.clear()
 
 
@@ -231,7 +236,7 @@ func _add_overlay(control: Control, angles: Vector2, anchor: Vector2) -> void:
 	vp.transparent_bg = true
 	vp.disable_3d = true
 	vp.size_2d_override_stretch = true
-	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	add_child(vp)
 	vp.add_child(control)
 	var mat := StandardMaterial3D.new()
@@ -247,19 +252,31 @@ func _add_overlay(control: Control, angles: Vector2, anchor: Vector2) -> void:
 	quad.material_override = mat
 	quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(quad)
-	var o := {"control": control, "viewport": vp, "quad": quad, "angles": angles, "anchor": anchor}
+	var o := {"control": control, "viewport": vp, "quad": quad, "angles": angles, "anchor": anchor, "watched": []}
 	overlays.append(o)
 	control.resized.connect(_fit_overlay.bind(o))
 	control.visibility_changed.connect(_sync_overlay_visibility.bind(o))
+	_watch_redraws(control, o)
 	_sync_overlay_visibility(o)
 	_fit_overlay(o)
 
 
-# Hidden overlays (e.g. the debug panel, or the HUD when switched off) stop rendering their viewport.
-func _sync_overlay_visibility(o: Dictionary) -> void:
+func _watch_redraws(item: Node, o: Dictionary) -> void:
+	if item is CanvasItem:
+		(item as CanvasItem).draw.connect(_render_overlay.bind(o))
+		o.watched.append(item)
+	for child in item.get_children():
+		_watch_redraws(child, o)
+
+
+func _render_overlay(o: Dictionary) -> void:
 	var shown: bool = (o.control as Control).visible
-	(o.quad as MeshInstance3D).visible = shown
-	(o.viewport as SubViewport).render_target_update_mode = SubViewport.UPDATE_ALWAYS if shown else SubViewport.UPDATE_DISABLED
+	(o.viewport as SubViewport).render_target_update_mode = SubViewport.UPDATE_ONCE if shown else SubViewport.UPDATE_DISABLED
+
+
+func _sync_overlay_visibility(o: Dictionary) -> void:
+	(o.quad as MeshInstance3D).visible = (o.control as Control).visible
+	_render_overlay(o)
 
 
 func _fit_overlay(o: Dictionary) -> void:
@@ -273,12 +290,18 @@ func _fit_overlay(o: Dictionary) -> void:
 	vp.size = px * maxi(1, ss)
 	vp.size_2d_override = px
 	(o.quad.mesh as QuadMesh).size = Vector2(px) * OVERLAY_PIXEL
+	_render_overlay(o)
 
 
 # Body-locked placement: overlays share one lazily-following yaw and ignore the menu, so they never jump.
 func _place_overlays(delta: float, head_yaw: float, hp: Vector3) -> void:
 	if overlays.is_empty():
 		return
+	_overlay_refresh_timer += delta
+	if _overlay_refresh_timer >= OVERLAY_REFRESH_INTERVAL:
+		_overlay_refresh_timer = 0.0
+		for o: Dictionary in overlays:
+			_render_overlay(o)
 	if is_inf(_hud_yaw):
 		_hud_yaw = head_yaw
 	var diff := angle_difference(_hud_yaw, head_yaw)

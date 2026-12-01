@@ -11,6 +11,9 @@ const SPOT_LIGHT_INTENSITY := 12000.0
 const LIGHT_DECAY := 1.5
 const LIGHT_FADE_SPEED := 4.0
 const LIGHT_REFRESH_INTERVAL := 0.1
+const NEAR_LAMP_MARGIN := 200.0
+const NEAR_LAMP_REFRESH := 100.0
+const MAX_VISIBLE_LAMPS := 256
 const FLICKER_COLOUR_REF := 14.0
 const SPOT_COLOUR_REF := 0.9
 const EXPLOSION_FLASH_INTENSITY := 15000.0
@@ -39,13 +42,8 @@ void vertex() {
 """
 
 # Procedural versions of the canvas "halo" and "core" glare textures.
-const GLARE_SHADER := """
-shader_type spatial;
-render_mode blend_add, unshaded, depth_draw_never, cull_disabled#FOG#;
+const GLARE_ALPHA := """
 uniform int kind = 0;
-instance uniform vec4 tint : source_color = vec4(1.0);
-instance uniform float opacity = 1.0;
-#BILLBOARD#
 float ramp(float r, float o0, float a0, float o1, float a1, float o2, float a2, float o3, float a3, float o4, float a4) {
 	if (r <= o0) return a0;
 	if (r <= o1) return mix(a0, a1, (r - o0) / (o1 - o0));
@@ -59,21 +57,42 @@ float ramp3(float r, float a0, float o1, float a1) {
 	if (r <= 1.0) return mix(a1, 0.0, (r - o1) / (1.0 - o1));
 	return 0.0;
 }
-void fragment() {
-	vec2 p = UV * 2.0 - 1.0;
-	float a;
+float glare_alpha(vec2 uv) {
+	vec2 p = uv * 2.0 - 1.0;
 	if (kind == 0) {
-		a = ramp(length(p), 0.0, 0.55, 0.2, 0.32, 0.45, 0.12, 0.75, 0.03, 1.0, 0.0);
-	} else {
-		float h = abs(p.y) <= 0.05 ? ramp3(length(vec2(p.x, p.y / 0.05)), 0.9, 0.3, 0.35) : 0.0;
-		float v = abs(p.x) <= 0.05 ? ramp3(length(vec2(p.x / 0.05, p.y)), 0.7, 0.3, 0.25) : 0.0;
-		float c = ramp(length(p), 0.0, 1.0, 0.12, 0.9, 0.3, 0.3, 0.6, 0.05, 1.0, 0.0);
-		a = h;
-		a = a + v * (1.0 - a);
-		a = a + c * (1.0 - a);
+		return ramp(length(p), 0.0, 0.55, 0.2, 0.32, 0.45, 0.12, 0.75, 0.03, 1.0, 0.0);
 	}
+	float h = abs(p.y) <= 0.05 ? ramp3(length(vec2(p.x, p.y / 0.05)), 0.9, 0.3, 0.35) : 0.0;
+	float v = abs(p.x) <= 0.05 ? ramp3(length(vec2(p.x / 0.05, p.y)), 0.7, 0.3, 0.25) : 0.0;
+	float c = ramp(length(p), 0.0, 1.0, 0.12, 0.9, 0.3, 0.3, 0.6, 0.05, 1.0, 0.0);
+	float a = h;
+	a = a + v * (1.0 - a);
+	return a + c * (1.0 - a);
+}
+"""
+
+const GLARE_SHADER := """
+shader_type spatial;
+render_mode blend_add, unshaded, depth_draw_never, cull_disabled#FOG#;
+instance uniform vec4 tint : source_color = vec4(1.0);
+instance uniform float opacity = 1.0;
+#BILLBOARD#
+#GLARE_ALPHA#
+void fragment() {
 	ALBEDO = tint.rgb;
-	ALPHA = a * opacity;
+	ALPHA = glare_alpha(UV) * opacity;
+}
+"""
+
+# Batched lamp glare MultiMesh shader: COLOR.rgb is linear tint, COLOR.a is opacity.
+const LAMP_GLARE_SHADER := """
+shader_type spatial;
+render_mode blend_add, unshaded, depth_draw_never, cull_disabled, fog_disabled;
+#BILLBOARD#
+#GLARE_ALPHA#
+void fragment() {
+	ALBEDO = COLOR.rgb;
+	ALPHA = glare_alpha(UV) * COLOR.a;
 }
 """
 
@@ -115,15 +134,16 @@ class Lamp:
 	var pos := Vector3.ZERO
 	var dir := Vector3.DOWN
 	var color := Color.WHITE # sRGB
+	var halo_color_lin := Color.WHITE # linear
+	var core_color_lin := Color.WHITE # linear
 	var brightness := 1.0
 	var phase := 0.0
 	var halo_size := 340.0
 	var core_size := 120.0
-	var halo: MeshInstance3D
-	var core: MeshInstance3D
 	var slot: LightSlot = null
 	var dist := INF
 	var flicker := 1.0
+	var near := false
 
 
 class LightSlot:
@@ -139,9 +159,15 @@ var flicker_slots: Array = []
 var spot_slots: Array = []
 var dynamic_slots: Array = []
 var _light_refresh_timer := LIGHT_REFRESH_INTERVAL
+var _near_lamps: Array = []
+var _near_center := Vector3.INF
 var explosion_flashes: Array = []
 
 var _glare_materials: Dictionary = {}
+var _halo_mm: MultiMesh
+var _core_mm: MultiMesh
+var _halo_buf := PackedFloat32Array()
+var _core_buf := PackedFloat32Array()
 var _quad: QuadMesh
 
 # Particle pool (additive squares)
@@ -226,8 +252,38 @@ func _ready() -> void:
 	_text_font = SystemFont.new()
 	_text_font.font_names = PackedStringArray(["Arial", "Segoe UI", "sans-serif"])
 	_text_font.font_weight = 900
+	_init_lamp_glares()
 	_init_particles()
 	_init_blood()
+
+
+func _init_lamp_glares() -> void:
+	_halo_buf.resize(MAX_VISIBLE_LAMPS * 16)
+	_halo_buf.fill(0.0)
+	_core_buf.resize(MAX_VISIBLE_LAMPS * 16)
+	_core_buf.fill(0.0)
+	var sh := _billboard_shader(LAMP_GLARE_SHADER.replace("#GLARE_ALPHA#", GLARE_ALPHA))
+	for kind in 2:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = _quad
+		mm.instance_count = MAX_VISIBLE_LAMPS
+		mm.visible_instance_count = 0
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		var mat := ShaderMaterial.new()
+		mat.shader = sh
+		mat.set_shader_parameter("kind", kind)
+		mat.render_priority = 10 + kind
+		mmi.material_override = mat
+		mmi.custom_aabb = AABB(Vector3(-1e6, -1e6, -1e6), Vector3(2e6, 2e6, 2e6))
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mmi)
+		if kind == 0:
+			_halo_mm = mm
+		else:
+			_core_mm = mm
 
 
 static func hex_color(hex: int) -> Color:
@@ -245,7 +301,7 @@ func glare_material(kind: int, fog: bool, priority: int = 0) -> ShaderMaterial:
 	if _glare_materials.has(key):
 		return _glare_materials[key]
 	var mat := ShaderMaterial.new()
-	mat.shader = _billboard_shader(GLARE_SHADER.replace("#FOG#", "" if fog else ", fog_disabled"))
+	mat.shader = _billboard_shader(GLARE_SHADER.replace("#FOG#", "" if fog else ", fog_disabled").replace("#GLARE_ALPHA#", GLARE_ALPHA))
 	mat.set_shader_parameter("kind", kind)
 	mat.render_priority = priority
 	_glare_materials[key] = mat
@@ -259,18 +315,20 @@ func make_glare(kind: int, fog: bool, tint: Color, opacity: float, size: float, 
 	mi.material_override = Materials.material_for_instance(glare_material(kind, fog, priority))
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.scale = Vector3(size, size, size)
-	Materials.set_instance_parameter(mi, "tint", tint)
-	Materials.set_instance_parameter(mi, "opacity", opacity)
+	Materials.set_instance_parameter(mi, &"tint", tint)
+	Materials.set_instance_parameter(mi, &"opacity", opacity)
 	return mi
 
 
 # ---------------------------------------------------------------- Lamps
 
 func clear_lamps() -> void:
-	for lamp: Lamp in lamps:
-		lamp.halo.queue_free()
-		lamp.core.queue_free()
 	lamps.clear()
+	_near_lamps.clear()
+	_near_center = Vector3.INF
+	if _halo_mm != null:
+		_halo_mm.visible_instance_count = 0
+		_core_mm.visible_instance_count = 0
 	for slots in [flicker_slots, spot_slots]:
 		for s: LightSlot in slots:
 			s.lamp = null
@@ -293,20 +351,14 @@ func register_lamp(src: Parsers.LightSource) -> void:
 	lamp.pos = src.pos + Vector3(0, 40, 0)
 	lamp.dir = src.dir.normalized() if src.dir.length_squared() >= 1e-6 else Vector3.DOWN
 	lamp.color = color
+	lamp.halo_color_lin = color.srgb_to_linear()
+	lamp.core_color_lin = lamp.halo_color_lin.lerp(Color.WHITE, 0.55)
 	lamp.brightness = clampf(max_comp / ref, 0.6, 1.15)
 	lamp.phase = randf() * TAU
 	lamp.halo_size = 170.0 if is_spot else 340.0
 	lamp.core_size = 55.0 if is_spot else 120.0
-	var core_color := color.srgb_to_linear().lerp(Color.WHITE, 0.55).linear_to_srgb()
-	lamp.halo = make_glare(0, false, color, 0.0, 1.0, 10)
-	lamp.core = make_glare(1, false, core_color, 0.0, 1.0, 11)
-	lamp.halo.position = lamp.pos
-	lamp.core.position = lamp.pos
-	lamp.halo.visible = false
-	lamp.core.visible = false
-	add_child(lamp.halo)
-	add_child(lamp.core)
 	lamps.append(lamp)
+	_near_center = Vector3.INF
 
 
 func _flicker_value(lamp: Lamp, t: float) -> float:
@@ -322,12 +374,16 @@ static func _smoothstep01(e0: float, e1: float, x: float) -> float:
 	return k * k * (3.0 - 2.0 * k)
 
 
+static func _lamp_closer(a: Lamp, b: Lamp) -> bool:
+	return a.dist < b.dist
+
+
 func _refresh_light_slots(type: String, slots: Array) -> void:
 	var nearest: Array = []
-	for lamp: Lamp in lamps:
+	for lamp: Lamp in _near_lamps:
 		if lamp.type == type and lamp.dist <= LIGHT_RANGE:
 			nearest.append(lamp)
-	nearest.sort_custom(func(a: Lamp, b: Lamp): return a.dist < b.dist)
+	nearest.sort_custom(_lamp_closer)
 	var wanted := nearest.slice(0, slots.size())
 	for s: LightSlot in slots:
 		if s.lamp != null and not wanted.has(s.lamp):
@@ -352,30 +408,57 @@ func _refresh_light_slots(type: String, slots: Array) -> void:
 				break
 
 
-func update_lighting(t: float, delta: float, player_pos: Vector3) -> void:
-	var range_sq := LIGHT_RANGE * LIGHT_RANGE
+func _find_near_lamps(player_pos: Vector3) -> void:
+	_near_center = player_pos
+	_near_lamps.clear()
+	var reach := LIGHT_RANGE + NEAR_LAMP_MARGIN
+	var reach_sq := reach * reach
 	for lamp: Lamp in lamps:
+		if lamp.pos.distance_squared_to(player_pos) <= reach_sq:
+			lamp.near = true
+			_near_lamps.append(lamp)
+		elif lamp.near:
+			lamp.near = false
+			lamp.dist = INF
+
+
+func update_lighting(t: float, delta: float, player_pos: Vector3) -> void:
+	if player_pos.distance_squared_to(_near_center) > NEAR_LAMP_REFRESH * NEAR_LAMP_REFRESH:
+		_find_near_lamps(player_pos)
+	var range_sq := LIGHT_RANGE * LIGHT_RANGE
+	var drawn := 0
+	for lamp: Lamp in _near_lamps:
 		var dist_sq := lamp.pos.distance_squared_to(player_pos)
 		if dist_sq > range_sq:
 			lamp.dist = INF
-			if lamp.halo.visible:
-				lamp.halo.visible = false
-				lamp.core.visible = false
 			continue
 		lamp.dist = sqrt(dist_sq)
 		lamp.flicker = _flicker_value(lamp, t)
 		var fade := (1.0 - _smoothstep01(LIGHT_RANGE * 0.6, LIGHT_RANGE, lamp.dist)) * _smoothstep01(40.0, 160.0, lamp.dist)
-		var f := lamp.flicker
-		var vis := fade > 0.01
-		lamp.halo.visible = vis
-		lamp.core.visible = vis
-		if vis:
+		if fade > 0.01 and drawn < MAX_VISIBLE_LAMPS:
+			var f := lamp.flicker
 			var hs := lamp.halo_size * (0.9 + 0.2 * f)
 			var cs := lamp.core_size * (0.85 + 0.3 * f)
-			lamp.halo.scale = Vector3(hs, hs, 1)
-			lamp.core.scale = Vector3(cs, cs, 1)
-			Materials.set_instance_parameter(lamp.halo, "opacity", fade * minf(1.0, 0.45 + 0.5 * f) * lamp.brightness)
-			Materials.set_instance_parameter(lamp.core, "opacity", fade * minf(1.0, 0.5 + 0.5 * f))
+			var p := lamp.pos
+			var hc := lamp.halo_color_lin
+			var cc := lamp.core_color_lin
+			var o := drawn * 16
+			_halo_buf[o] = hs; _halo_buf[o + 3] = p.x
+			_halo_buf[o + 5] = hs; _halo_buf[o + 7] = p.y
+			_halo_buf[o + 10] = 1.0; _halo_buf[o + 11] = p.z
+			_halo_buf[o + 12] = hc.r; _halo_buf[o + 13] = hc.g; _halo_buf[o + 14] = hc.b
+			_halo_buf[o + 15] = fade * minf(1.0, 0.45 + 0.5 * f) * lamp.brightness
+			_core_buf[o] = cs; _core_buf[o + 3] = p.x
+			_core_buf[o + 5] = cs; _core_buf[o + 7] = p.y
+			_core_buf[o + 10] = 1.0; _core_buf[o + 11] = p.z
+			_core_buf[o + 12] = cc.r; _core_buf[o + 13] = cc.g; _core_buf[o + 14] = cc.b
+			_core_buf[o + 15] = fade * minf(1.0, 0.5 + 0.5 * f)
+			drawn += 1
+	if drawn > 0:
+		RenderingServer.multimesh_set_buffer(_halo_mm.get_rid(), _halo_buf)
+		RenderingServer.multimesh_set_buffer(_core_mm.get_rid(), _core_buf)
+	_halo_mm.visible_instance_count = drawn
+	_core_mm.visible_instance_count = drawn
 
 	_light_refresh_timer += delta
 	if _light_refresh_timer >= LIGHT_REFRESH_INTERVAL:
@@ -383,26 +466,29 @@ func update_lighting(t: float, delta: float, player_pos: Vector3) -> void:
 		_refresh_light_slots("flicker", flicker_slots)
 		_refresh_light_slots("spotlight", spot_slots)
 
-	for pair in [[flicker_slots, POINT_LIGHT_INTENSITY], [spot_slots, SPOT_LIGHT_INTENSITY]]:
-		var base: float = pair[1]
-		for s: LightSlot in pair[0]:
-			var lamp := s.lamp
-			if lamp == null:
-				continue
-			s.fade = clampf(s.fade + (-1.0 if s.releasing else 1.0) * LIGHT_FADE_SPEED * delta, 0.0, 1.0)
-			if s.releasing and s.fade <= 0.0:
-				s.light.light_energy = 0.0
-				s.light.visible = false
-				lamp.slot = null
-				s.lamp = null
-				s.releasing = false
-				continue
-			if lamp.type == "flicker":
-				var p := lamp.phase
-				s.light.position = Vector3(lamp.pos.x + sin(t * 11.0 + p) * 3.0,
-					lamp.pos.y + sin(t * 17.0 + p * 1.3) * 4.0,
-					lamp.pos.z + cos(t * 13.0 + p * 0.7) * 3.0)
-			s.light.light_energy = base * lamp.brightness * lamp.flicker * s.fade / PI
+	_update_lamp_lights(flicker_slots, POINT_LIGHT_INTENSITY, t, delta)
+	_update_lamp_lights(spot_slots, SPOT_LIGHT_INTENSITY, t, delta)
+
+
+func _update_lamp_lights(slots: Array, base: float, t: float, delta: float) -> void:
+	for s: LightSlot in slots:
+		var lamp := s.lamp
+		if lamp == null:
+			continue
+		s.fade = clampf(s.fade + (-1.0 if s.releasing else 1.0) * LIGHT_FADE_SPEED * delta, 0.0, 1.0)
+		if s.releasing and s.fade <= 0.0:
+			s.light.light_energy = 0.0
+			s.light.visible = false
+			lamp.slot = null
+			s.lamp = null
+			s.releasing = false
+			continue
+		if lamp.type == "flicker":
+			var p := lamp.phase
+			s.light.position = Vector3(lamp.pos.x + sin(t * 11.0 + p) * 3.0,
+				lamp.pos.y + sin(t * 17.0 + p * 1.3) * 4.0,
+				lamp.pos.z + cos(t * 13.0 + p * 0.7) * 3.0)
+		s.light.light_energy = base * lamp.brightness * lamp.flicker * s.fade / PI
 
 
 func acquire_dynamic_light(color_hex: int, intensity: float, distance: float) -> LightSlot:

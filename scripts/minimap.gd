@@ -112,16 +112,9 @@ func update_minimap(player_pos: Vector3, camera: Camera3D, delta: float) -> void
 	queue_redraw()
 
 
-func _dots(list: Array, radius: float, sc: float, center: Vector2, color: Color, filter: Callable) -> void:
-	for item in list:
-		if not filter.call(item):
-			continue
-		var p: Vector3 = item.position
-		var dx := p.x - _player_pos.x
-		var dz := p.z - _player_pos.z
-		if dx * dx + dz * dz > VIEW_RADIUS_SQ:
-			continue
-		draw_circle(center + Vector2(dx, dz) * sc, radius, color)
+func _dots(points: PackedVector2Array, radius: float, color: Color) -> void:
+	for p in points:
+		draw_circle(p, radius, color)
 
 
 func _draw() -> void:
@@ -161,15 +154,45 @@ func _draw() -> void:
 	if not lines.is_empty():
 		draw_multiline(lines, Color("#f59e0b"), 3.0 * dot)
 
-	_dots(game.chests, 3.5 * dot, sc, center, Color("#facc15"), func(ch): return not ch.is_open)
-	_dots(game.active_pickups, 2.5 * dot, sc, center, Color("#4ade80"),
-		func(p): return p.state == "ACTIVE" and p.def.get("type", "") == "health")
-	_dots(game.active_pickups, 2.5 * dot, sc, center, Color("#38bdf8"),
-		func(p): return p.state == "ACTIVE" and p.def.get("type", "") != "health")
-	_dots(game.monsters, 3.5 * dot, sc, center, Color("#f87171"),
-		func(m): return not m.dead and m.state != Monster.State.CHASE and m.state != Monster.State.ATTACK and m.state != Monster.State.FLEE)
-	_dots(game.monsters, 4.0 * dot, sc, center, Color("#ef4444"),
-		func(m): return m.state == Monster.State.CHASE or m.state == Monster.State.ATTACK or m.state == Monster.State.FLEE)
+	var chest_dots := PackedVector2Array()
+	var health_dots := PackedVector2Array()
+	var item_dots := PackedVector2Array()
+	var calm_dots := PackedVector2Array()
+	var hostile_dots := PackedVector2Array()
+	for chest in game.chests:
+		if chest.is_open:
+			continue
+		var p: Vector3 = chest.position
+		var dx := p.x - px
+		var dz := p.z - pz
+		if dx * dx + dz * dz <= VIEW_RADIUS_SQ:
+			chest_dots.append(center + Vector2(dx, dz) * sc)
+	for pickup in game.active_pickups:
+		if pickup.state != "ACTIVE":
+			continue
+		var p: Vector3 = pickup.position
+		var dx := p.x - px
+		var dz := p.z - pz
+		if dx * dx + dz * dz <= VIEW_RADIUS_SQ:
+			if pickup.def.get("type", "") == "health":
+				health_dots.append(center + Vector2(dx, dz) * sc)
+			else:
+				item_dots.append(center + Vector2(dx, dz) * sc)
+	for m in game.monsters:
+		var p: Vector3 = m.position
+		var dx := p.x - px
+		var dz := p.z - pz
+		if dx * dx + dz * dz > VIEW_RADIUS_SQ:
+			continue
+		if m.state == Monster.State.CHASE or m.state == Monster.State.ATTACK or m.state == Monster.State.FLEE:
+			hostile_dots.append(center + Vector2(dx, dz) * sc)
+		elif not m.dead:
+			calm_dots.append(center + Vector2(dx, dz) * sc)
+	_dots(chest_dots, 3.5 * dot, Color("#facc15"))
+	_dots(health_dots, 2.5 * dot, Color("#4ade80"))
+	_dots(item_dots, 2.5 * dot, Color("#38bdf8"))
+	_dots(calm_dots, 3.5 * dot, Color("#f87171"))
+	_dots(hostile_dots, 4.0 * dot, Color("#ef4444"))
 
 	# Player marker and view cone. Canvas angle: +X right (0 rad), +Z down (PI/2 rad).
 	var cos_pitch := cos(_pitch)
