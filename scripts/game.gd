@@ -196,6 +196,8 @@ func _parse_cmdline() -> void:
 
 func _setup_scene() -> void:
 	environment = Environment.new()
+	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = Color8(0x08, 0x08, 0x0e)
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color8(0x7a, 0x82, 0xa8)
 	environment.ambient_light_energy = 0.9 / PI
@@ -208,13 +210,9 @@ func _setup_scene() -> void:
 	environment.fog_sun_scatter = 0.0
 	environment.fog_density = 1.0
 	environment.fog_sky_affect = 0.0
-	environment.fog_aerial_perspective = 0.85
 	environment.fog_depth_begin = 1200.0
 	environment.fog_depth_end = 3400.0
 	environment.fog_depth_curve = 1.0
-	var space_sky := SpaceSky.new()
-	add_child(space_sky)
-	space_sky.apply_to(environment)
 	var we := WorldEnvironment.new()
 	we.environment = environment
 	add_child(we)
@@ -224,7 +222,7 @@ func _setup_scene() -> void:
 	sun.light_energy = 0.9 / PI
 	sun.light_specular = 0.0
 	add_child(sun)
-	sun.look_at_from_position(SpaceSky.SUN_DIRECTION, Vector3.ZERO, Vector3.UP)
+	sun.look_at_from_position(Vector3(2500, 6000, 1500), Vector3.ZERO, Vector3.UP)
 
 	world_root = Node3D.new()
 	world_root.name = "World"
