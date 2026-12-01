@@ -66,6 +66,9 @@ const BARK_CHANCE := 0.6
 const SPEED_MULT := 1.5
 const SPELLS := ["MAGIC MISSILE", "FIREBALL", "LIGHTNING"]
 const SPELL_RECOVERY_SCALE := {"basic": 1.0, "heavy": 0.5, "savage": 0.125}
+const ANIMATION_DISTANCE := 3000.0
+const DORMANT_DISTANCE := 3400.0
+const HP_BAR_DISTANCE_SQ := 2200.0 * 2200.0
 
 static var CONFIGS := {
 	"KNIGHT": {"painSound": "impact5.wav", "deathSound": "Skeleton.wav", "weaponSound": "swish9.wav", "yellSound": "mouther.wav", "sound": "mouther.wav", "moveSpeed": 150.0 * SPEED_MULT, "aggroRadius": 850.0, "damage": 15, "maxHealth": 20, "personality": "VIGILANT"},
@@ -157,12 +160,21 @@ var weapon_model: MD2Model = null
 var weapon_mesh: Node3D = null
 var config: Dictionary
 var name := "MONSTER"
-var position := Vector3.ZERO
+var actor_cell := CollisionWorld.ACTOR_NOT_INDEXED
+var position := Vector3.ZERO:
+	set(value):
+		position = value
+		if actor_cell != CollisionWorld.ACTOR_NOT_INDEXED:
+			var cell := CollisionWorld.actor_cell(value.x, value.z)
+			if cell != actor_cell:
+				game.collision.actor_moved(self, actor_cell, cell)
+				actor_cell = cell
 var velocity := Vector3.ZERO
 var is_grounded := false
 var rotation_y := 0.0
 var state: int = State.IDLE
 var dead := false
+var dormant := false
 var health := 100.0
 var state_timer := 0.0
 var attack_cooldown := 0.0
@@ -194,6 +206,17 @@ var enraged := false
 var has_fled := false
 var attack_cooldown_scale := 1.0
 var _base_config: Dictionary
+var _slot_frames := PackedInt32Array([0, 0, 0, 0])
+var _slot_weights := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+var _shown_frames := Vector4(-1, -1, -1, -1)
+var _shown_weights := Vector4(-1, -1, -1, -1)
+var _weapon_shown_frames := Vector4(-1, -1, -1, -1)
+var _weapon_shown_weights := Vector4(-1, -1, -1, -1)
+var _bbox_frame := -1
+var _bbox_position := Vector3.INF
+var _bbox_rotation := INF
+var _synced_position := Vector3.INF
+var _synced_rotation := INF
 
 
 static func clear_shared() -> void:
@@ -253,11 +276,16 @@ func _init(p_game, p_model: MD2Model, p_mesh: MeshInstance3D, p_weapon_model: MD
 
 
 func _sync_transforms() -> void:
-	mesh.position = position
-	mesh.rotation = Vector3(0, rotation_y - PI / 2.0, 0)
-	if weapon_mesh != null:
-		weapon_mesh.position = position
-		weapon_mesh.rotation = Vector3(0, rotation_y - PI / 2.0, 0)
+	if position != _synced_position:
+		_synced_position = position
+		mesh.position = position
+		if weapon_mesh != null:
+			weapon_mesh.position = position
+	if rotation_y != _synced_rotation:
+		_synced_rotation = rotation_y
+		mesh.rotation = Vector3(0, rotation_y - PI / 2.0, 0)
+		if weapon_mesh != null:
+			weapon_mesh.rotation = Vector3(0, rotation_y - PI / 2.0, 0)
 
 
 # ---------------------------------------------------------------- Personality
@@ -429,54 +457,89 @@ func get_current_pose() -> Array:
 	return [anim.start + frame_offset, anim.start + next_offset, alpha]
 
 
-static func _add_pose_weight(frames: Array, weights: Array, frame: int, w: float) -> void:
-	var k := frames.find(frame)
-	if k != -1:
-		weights[k] += w
-	else:
-		frames.append(frame)
-		weights.append(w)
+func _slot_add(count: int, frame: int, weight: float) -> int:
+	for k in count:
+		if _slot_frames[k] == frame:
+			_slot_weights[k] += weight
+			return count
+	_slot_frames[count] = frame
+	_slot_weights[count] = weight
+	return count + 1
 
 
 func _update_morph_targets(delta: float) -> void:
 	anim_timer += delta
 	var anim := current_anim
-	var total: int = anim.end - anim.start + 1
-	if not anim.loop and anim_timer >= total / anim.fps:
-		anim_complete = true
-	var cur := get_current_pose()
-	var frames: Array = []
-	var weights: Array = []
+	var start: int = anim.start
+	var total: int = anim.end - start + 1
+	var progress: float = anim_timer * anim.fps
+	var frame_offset: int
+	var next_offset: int
+	if anim.loop:
+		progress = fmod(progress, total)
+		frame_offset = floori(progress)
+		next_offset = (frame_offset + 1) % total
+	else:
+		if anim_timer >= total / anim.fps:
+			anim_complete = true
+		progress = minf(progress, total - 1)
+		frame_offset = floori(progress)
+		next_offset = mini(frame_offset + 1, total - 1)
+	var alpha := progress - frame_offset
+	var frame := start + frame_offset
+	var count: int
 	if not prev_pose.is_empty() and fade_timer < fade_duration:
 		fade_timer += delta
 		var blend := minf(1.0, fade_timer / fade_duration)
 		var inv := 1.0 - blend
-		_add_pose_weight(frames, weights, prev_pose[0], (1.0 - prev_pose[2]) * inv)
-		_add_pose_weight(frames, weights, prev_pose[1], prev_pose[2] * inv)
-		_add_pose_weight(frames, weights, cur[0], (1.0 - cur[2]) * blend)
-		_add_pose_weight(frames, weights, cur[1], cur[2] * blend)
+		count = _slot_add(0, prev_pose[0], (1.0 - prev_pose[2]) * inv)
+		count = _slot_add(count, prev_pose[1], prev_pose[2] * inv)
+		count = _slot_add(count, frame, (1.0 - alpha) * blend)
+		count = _slot_add(count, start + next_offset, alpha * blend)
 	else:
 		prev_pose = []
-		_add_pose_weight(frames, weights, cur[0], 1.0 - cur[2])
-		if cur[2] > 1e-4:
-			_add_pose_weight(frames, weights, cur[1], cur[2])
-	var kept_f: Array = []
-	var kept_w: Array = []
-	for k in frames.size():
-		if frames[k] < 0 or weights[k] <= 0.001:
-			continue
-		kept_f.append(frames[k])
-		kept_w.append(weights[k])
-	model.set_pose(mesh, kept_f, kept_w)
-	if weapon_model != null and weapon_mesh is GeometryInstance3D:
-		weapon_model.set_pose(weapon_mesh, kept_f, kept_w)
-	_update_bounding_box(cur[0])
+		_slot_frames[0] = frame
+		_slot_weights[0] = 1.0 - alpha
+		count = 1
+		if alpha > 1e-4:
+			count = _slot_add(1, start + next_offset, alpha)
+	_show_pose(count)
+	_update_bounding_box(frame)
+
+
+func _show_pose(count: int) -> void:
+	model.pack_pose(_slot_frames, _slot_weights, count, 0.001)
+	var frames := model.packed_frames
+	var weights := model.packed_weights
+	if frames != _shown_frames:
+		_shown_frames = frames
+		Materials.set_instance_parameter(mesh, &"frames", frames)
+	if weights != _shown_weights:
+		_shown_weights = weights
+		Materials.set_instance_parameter(mesh, &"weights", weights)
+	if weapon_model == null or not weapon_mesh is GeometryInstance3D:
+		return
+	if weapon_model.frame_count != model.frame_count:
+		weapon_model.pack_pose(_slot_frames, _slot_weights, count, 0.001)
+		frames = weapon_model.packed_frames
+		weights = weapon_model.packed_weights
+	if frames != _weapon_shown_frames:
+		_weapon_shown_frames = frames
+		Materials.set_instance_parameter(weapon_mesh, &"frames", frames)
+	if weights != _weapon_shown_weights:
+		_weapon_shown_weights = weights
+		Materials.set_instance_parameter(weapon_mesh, &"weights", weights)
 
 
 func _update_bounding_box(frame: int) -> void:
 	if state == State.DEATH:
 		bbox.make_empty()
 		return
+	if frame == _bbox_frame and position == _bbox_position and rotation_y == _bbox_rotation:
+		return
+	_bbox_frame = frame
+	_bbox_position = position
+	_bbox_rotation = rotation_y
 	var local := model.frame_aabb(frame)
 	var xf := Transform3D(Basis(Vector3.UP, rotation_y - PI / 2.0).scaled(Vector3(scale, scale, scale)), position)
 	var world := xf * local
@@ -530,30 +593,38 @@ func _resolve(with_others: bool, player_pos: Vector3) -> void:
 
 
 func update(delta: float, player_pos: Vector3) -> void:
-	if _recover_if_fallen():
+	if position.y < game.fall_recovery_y and _recover_if_fallen():
 		return
 	var dt := minf(delta, 0.1)
 	var dx := player_pos.x - position.x
 	var dz := player_pos.z - position.z
 	var dist_sq := dx * dx + dz * dz
-	var dist := sqrt(dist_sq)
 
 	if hp_bar != null:
-		if state == State.DEATH or dist > 2200.0:
-			hp_bar.visible = false
+		if state == State.DEATH or dist_sq > HP_BAR_DISTANCE_SQ:
+			if hp_bar.visible:
+				hp_bar.visible = false
 		else:
-			hp_bar.visible = true
-			hp_bar.position = Vector3(position.x, position.y + health_bar_height, position.z)
+			if not hp_bar.visible:
+				hp_bar.visible = true
+			var bar_position := Vector3(position.x, position.y + health_bar_height, position.z)
+			if hp_bar.position != bar_position:
+				hp_bar.position = bar_position
 
 	if is_grounded:
 		if state == State.DEATH and anim_complete and weapon_mesh == null:
 			return
-		if state == State.IDLE and dist_sq > config.aggroRadius * config.aggroRadius:
-			_tick_ambient_noise(dt, dist)
-			if dist_sq <= 3000.0 * 3000.0:
+		var aggro_r: float = config.aggroRadius
+		if state == State.IDLE and dist_sq > aggro_r * aggro_r:
+			if dist_sq <= 1200.0 * 1200.0:
+				_tick_ambient_noise(dt, sqrt(dist_sq))
+			if dist_sq <= ANIMATION_DISTANCE * ANIMATION_DISTANCE:
 				_update_morph_targets(dt)
+			elif dist_sq > DORMANT_DISTANCE * DORMANT_DISTANCE:
+				dormant = true
 			return
 
+	var dist := sqrt(dist_sq)
 	var est_dy := absf(velocity.y * dt)
 	var sub_steps := maxi(1, ceili(est_dy / 12.0))
 	var sub_dt := dt / sub_steps
@@ -564,11 +635,11 @@ func update(delta: float, player_pos: Vector3) -> void:
 		if is_grounded:
 			break
 
-	if _recover_if_fallen():
+	if position.y < game.fall_recovery_y and _recover_if_fallen():
 		return
 
 	if state == State.DEATH:
-		mesh.position = position
+		_sync_transforms()
 		if weapon_mesh != null:
 			game.remove_level_object(weapon_mesh)
 			weapon_mesh.queue_free()
@@ -784,6 +855,7 @@ func _move_horizontal(displacement: Vector3, player_pos: Vector3) -> void:
 func set_state(new_state: int, quiet: bool = false) -> void:
 	if state == new_state or state == State.DEATH:
 		return
+	dormant = false
 	var old_state := state
 	state = new_state
 	dead = new_state == State.DEATH
@@ -848,6 +920,7 @@ func take_damage(damage: float) -> void:
 
 # Restores a saved monster (dead ones stay on the floor in their final death pose).
 func restore_snapshot(s: Dictionary) -> void:
+	dormant = false
 	position = Vector3(s.x, s.y, s.z)
 	rotation_y = s.r
 	_sync_transforms()

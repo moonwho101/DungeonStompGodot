@@ -145,8 +145,9 @@ var playing := false
 var teleporter_cooldown := 0.0
 var _autosave_timer := 0.0
 var _pos_display_timer := 0.0
-var _cull_timer := 0.0
+var _cull_cursor := 0
 var _cull_pos := Vector3.INF
+var _save_task := -1
 var _time := 0.0
 var _auto_start := false
 var _shot_path := ""
@@ -353,6 +354,7 @@ func _webxr_failed(message: String) -> void:
 
 
 func _exit_tree() -> void:
+	_finish_background_save()
 	clear_current_world()
 	TDSModel.clear_cache()
 	MD2Model.clear_cache()
@@ -377,6 +379,7 @@ static func _storage_path(key: String) -> String:
 
 
 func storage_get(key: String) -> Variant:
+	_finish_background_save()
 	var f := FileAccess.open(_storage_path(key), FileAccess.READ)
 	if f == null:
 		return null
@@ -385,9 +388,20 @@ func storage_get(key: String) -> Variant:
 
 
 func storage_set(key: String, value: Variant) -> void:
+	_finish_background_save()
+	_write_storage(key, value)
+
+
+static func _write_storage(key: String, value: Variant) -> void:
 	var f := FileAccess.open(_storage_path(key), FileAccess.WRITE)
 	if f != null:
 		f.store_string(JSON.stringify(value))
+
+
+func _finish_background_save() -> void:
+	if _save_task != -1:
+		WorkerThreadPool.wait_for_task_completion(_save_task)
+		_save_task = -1
 
 # ---------------------------------------------------------------- Startup and session flow
 
@@ -703,7 +717,7 @@ static func _to_base36(v: int) -> String:
 	return s
 
 
-func save_current_run() -> void:
+func save_current_run(background: bool = false) -> void:
 	# Never save before the saved world has been restored or while a level is being built.
 	if not world_ready or level_loading or level_load_in_flight:
 		return
@@ -734,7 +748,11 @@ func save_current_run() -> void:
 		"world": capture_world_state(),
 		"timestamp": Time.get_unix_time_from_system(),
 	}
-	storage_set(SAVE_KEY, state)
+	_finish_background_save()
+	if background and not OS.has_feature("web"):
+		_save_task = WorkerThreadPool.add_task(_write_storage.bind(SAVE_KEY, state))
+	else:
+		_write_storage(SAVE_KEY, state)
 
 
 static func _round_coord(v: float) -> float:
@@ -809,16 +827,30 @@ func _ensure_data_loaded() -> void:
 	_data_loaded = true
 
 
-func add_level_object(node: Node3D, pos: Vector3, radius: float = 0.0, follow: Monster = null) -> Dictionary:
-	var entry := {"node": node, "position": pos, "radius": radius, "follow": follow}
+class LevelObject:
+	var node: Node3D
+	var position: Vector3
+	var radius: float
+	var follow: Monster
+
+
+func add_level_object(node: Node3D, pos: Vector3, radius: float = 0.0, follow: Monster = null) -> LevelObject:
+	var entry := LevelObject.new()
+	entry.node = node
+	entry.position = pos
+	entry.radius = radius
+	entry.follow = follow
 	level_objects.append(entry)
 	return entry
 
 
 func remove_level_object(node: Node3D) -> void:
-	for i in level_objects.size():
+	var n := level_objects.size()
+	for i in n:
 		if level_objects[i].node == node:
-			level_objects.remove_at(i)
+			if i != n - 1:
+				level_objects[i] = level_objects[n - 1]
+			level_objects.pop_back()
 			return
 
 
@@ -836,7 +868,8 @@ func clear_current_world() -> void:
 		world_root.remove_child(child)
 		child.queue_free()
 	level_objects.clear()
-	_cull_timer = 0.0
+	_cull_cursor = 0
+	_cull_pos = Vector3.INF
 	active_pickups.clear()
 	doors.clear()
 	chests.clear()
@@ -959,6 +992,7 @@ func _build_game_world(override_map_text: String) -> void:
 		add_level_object(mi, aabb.get_center(), aabb.size.length() * 0.5)
 
 	collision.build_grid()
+	collision.index_actors(monsters)
 
 	# Door triangles stay out of the static grid because doors move.
 	for db: Array in door_builds:
@@ -999,12 +1033,36 @@ class MeshBucket:
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var uvs := PackedVector2Array()
+	var tangents := PackedFloat32Array()
 
 	# Adds a triangle given in three.js order; it is stored as (0, 2, 1) so three.js front faces
 	# stay front faces in Godot (which uses the opposite winding).
 	func add(p0: Vector3, p1: Vector3, p2: Vector3, uv0: Vector2, uv1: Vector2, uv2: Vector2) -> void:
-		var n := (p1 - p0).cross(p2 - p0)
+		var e1 := p1 - p0
+		var e2 := p2 - p0
+		var n := e1.cross(e2)
 		n = n.normalized() if n.length_squared() > 0.0 else Vector3.UP
+		var du1 := uv1.x - uv0.x
+		var dv1 := uv1.y - uv0.y
+		var du2 := uv2.x - uv0.x
+		var dv2 := uv2.y - uv0.y
+		var det := du1 * dv2 - du2 * dv1
+		var t: Vector3
+		var w := 1.0
+		if absf(det) > 1e-12:
+			var inv_det := 1.0 / det
+			t = (e1 * dv2 - e2 * dv1) * inv_det
+			var b := (e2 * du1 - e1 * du2) * inv_det
+			t -= n * n.dot(t)
+			if t.length_squared() > 1e-12:
+				t = t.normalized()
+				w = 1.0 if n.cross(t).dot(b) >= 0.0 else -1.0
+			else:
+				t = Vector3.RIGHT if absf(n.x) < 0.9 else Vector3.UP
+				t = (t - n * n.dot(t)).normalized()
+		else:
+			t = Vector3.RIGHT if absf(n.x) < 0.9 else Vector3.UP
+			t = (t - n * n.dot(t)).normalized()
 		verts.append(p0)
 		verts.append(p2)
 		verts.append(p1)
@@ -1014,6 +1072,11 @@ class MeshBucket:
 		uvs.append(uv0)
 		uvs.append(uv2)
 		uvs.append(uv1)
+		for _k in 3:
+			tangents.append(t.x)
+			tangents.append(t.y)
+			tangents.append(t.z)
+			tangents.append(w)
 
 	func aabb() -> AABB:
 		var mn := verts[0]
@@ -1030,8 +1093,9 @@ func _add_surface(mesh: ArrayMesh, tex_alias: String, b: MeshBucket) -> void:
 	arrays[Mesh.ARRAY_VERTEX] = b.verts
 	arrays[Mesh.ARRAY_NORMAL] = b.normals
 	arrays[Mesh.ARRAY_TEX_UV] = b.uvs
+	arrays[Mesh.ARRAY_TANGENT] = b.tangents
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	mesh.surface_set_material(mesh.get_surface_count() - 1, Materials.get_shared_material(tex_alias))
+	mesh.surface_set_material(mesh.get_surface_count() - 1, Materials.get_shared_material(tex_alias, false, true))
 
 
 func _is_excluded(inst: Parsers.MapInstance, ids: Dictionary) -> bool:
@@ -1450,7 +1514,7 @@ func _process(delta: float) -> void:
 	if _autosave_timer >= AUTOSAVE_INTERVAL:
 		_autosave_timer = 0.0
 		if game_started and not player_dead:
-			save_current_run()
+			save_current_run(true)
 
 	if player_dead:
 		player_death_timer -= dt
@@ -1458,7 +1522,8 @@ func _process(delta: float) -> void:
 			respawn_player()
 
 	for m: Monster in monsters:
-		m.update(dt, pos)
+		if not m.dormant and not (m.dead and m.is_grounded and m.anim_complete and m.weapon_mesh == null):
+			m.update(dt, pos)
 
 	var gmx: float = gp.get("move_x", 0.0)
 	var gmy: float = gp.get("move_y", 0.0)
@@ -1470,11 +1535,7 @@ func _process(delta: float) -> void:
 	_update_doors(dt)
 	audio.update_music(dt)
 	fx.update_lighting(_time, dt, pos)
-	_cull_timer -= dt
-	if _cull_timer <= 0.0 or pos.distance_squared_to(_cull_pos) > CULL_MOVE_DISTANCE * CULL_MOVE_DISTANCE:
-		_cull_timer = CULL_INTERVAL
-		_cull_pos = pos
-		_update_distance_culling(pos)
+	_step_distance_culling(pos, dt)
 	ui.update_minimap(pos, camera)
 
 
@@ -1579,14 +1640,48 @@ func _recover_player_if_fallen() -> bool:
 	return true
 
 
+func _step_distance_culling(pos: Vector3, delta: float) -> void:
+	var total := level_objects.size()
+	if total == 0:
+		return
+	if pos.distance_squared_to(_cull_pos) > CULL_MOVE_DISTANCE * CULL_MOVE_DISTANCE:
+		_update_distance_culling(pos)
+		return
+	var count := clampi(ceili(total * delta / CULL_INTERVAL), 1, total)
+	_cull_objects(pos, _cull_cursor, count)
+	_cull_cursor += count
+	if _cull_cursor >= total:
+		_cull_cursor -= total
+		_cull_pos = pos
+
+
 func _update_distance_culling(pos: Vector3) -> void:
-	for obj: Dictionary in level_objects:
-		var node: Node3D = obj.node
+	_cull_objects(pos, 0, level_objects.size())
+	_cull_cursor = 0
+	_cull_pos = pos
+
+
+func _cull_objects(pos: Vector3, start: int, count: int) -> void:
+	var total := level_objects.size()
+	var wake_sq := Monster.DORMANT_DISTANCE * Monster.DORMANT_DISTANCE
+	for k in count:
+		var obj: LevelObject = level_objects[(start + k) % total]
+		var node := obj.node
 		if not is_instance_valid(node):
 			continue
-		var p: Vector3 = obj.follow.position if obj.follow != null else obj.position
-		var reach: float = RENDER_DISTANCE + obj.radius
-		node.visible = pos.distance_squared_to(p) <= reach * reach
+		var p := obj.position
+		var follow := obj.follow
+		if follow != null:
+			p = follow.position
+			if follow.dormant:
+				var dx := pos.x - p.x
+				var dz := pos.z - p.z
+				if dx * dx + dz * dz <= wake_sq:
+					follow.dormant = false
+		var reach := RENDER_DISTANCE + obj.radius
+		var vis := pos.distance_squared_to(p) <= reach * reach
+		if node.visible != vis:
+			node.visible = vis
 
 
 func _handle_screenshot(delta: float) -> void:
@@ -1988,7 +2083,7 @@ func _projectile_hits(proj: Dictionary, p: Vector3) -> bool:
 			return true
 	else:
 		var reach := radius + CollisionWorld.MONSTER_CAPSULE_RADIUS
-		for m: Monster in monsters:
+		for m: Monster in collision.gather_nearby_actors(monsters, p.x, p.z, reach):
 			if m.dead or m.health <= 0.0:
 				continue
 			if p.distance_squared_to(m.position) <= reach * reach:
@@ -2183,7 +2278,7 @@ func _update_doors(delta: float) -> void:
 
 func _move_door(door: Dictionary, dy: float) -> void:
 	(door.node as Node3D).position.y += dy
-	var lo: Dictionary = door.level_obj
+	var lo: LevelObject = door.level_obj
 	lo.position = lo.position + Vector3(0, dy, 0)
 	collision.offset_triangles_y(door.tri_start, door.tri_count, dy)
 	door.bounds_min = door.bounds_min + Vector3(0, dy, 0)
@@ -2256,6 +2351,7 @@ func open_chest(chest: Dictionary, restoring: bool = false) -> void:
 				if box != null and collision.boxes.has(box):
 					box.min = new_box.min
 					box.max = new_box.max
+					collision.boxes_changed()
 				else:
 					collision.boxes.append(new_box)
 					chest.box = new_box

@@ -13,11 +13,18 @@ const MONSTER_CAPSULE_HEIGHT := 80.0
 const MONSTER_FOOT_OFFSET := 50.0
 const STAND_ON_MAX_LIFT := 20.0
 const GRID_CELL_SIZE := 256.0
+const ACTOR_CELL_SIZE := 128.0
+const ACTOR_CELL_OFFSET := 32768
+const ACTOR_NOT_INDEXED := 1 << 62
+const MAX_BOX_CELLS := 512
+const TRIANGLE_CACHE_MARGIN := 40.0
+const SIGHT_SAMPLES_PER_GATHER := 6
 
 
 class Box:
 	var min: Vector3 = Vector3(INF, INF, INF)
 	var max: Vector3 = Vector3(-INF, -INF, -INF)
+	var stamp := 0
 
 	func is_empty() -> bool:
 		return max.x < min.x or max.y < min.y or max.z < min.z
@@ -37,6 +44,14 @@ class Box:
 		return p.clamp(min, max).distance_to(p)
 
 
+class TriangleCache:
+	var min := Vector3.INF
+	var max := -Vector3.INF
+	var triangles := PackedInt32Array()
+	var epoch := -1
+	var door_count := -1
+
+
 # Triangle storage
 var ta := PackedVector3Array()
 var tb := PackedVector3Array()
@@ -49,10 +64,18 @@ var tstamp := PackedInt32Array()
 var static_count := 0
 
 var grid: Dictionary = {}
-var boxes: Array = [] # Array[Box] (model boxes)
+var boxes: Array = [] # Array[Box] (model boxes); call boxes_changed() after mutating an existing box in place
 var doors: Array = [] # objects with tri_start, tri_count, bounds_min, bounds_max
 var revision := 0
 var _query_stamp := 0
+var _box_cells: Dictionary = {}
+var _wide_boxes: Array = []
+var _boxes_indexed := 0
+var _actors: Array = []
+var _actor_cells: Dictionary = {}
+var _triangle_epoch := 0
+var _triangle_caches: Dictionary = {}
+var _player_triangles := TriangleCache.new()
 
 # Output of the last resolve call
 var out_pos := Vector3.ZERO
@@ -65,7 +88,12 @@ func clear() -> void:
 	static_count = 0
 	grid.clear()
 	boxes.clear()
+	boxes_changed()
 	doors.clear()
+	_actors = []
+	_actor_cells.clear()
+	_triangle_epoch += 1
+	_triangle_caches.clear()
 
 
 func add_triangle(a: Vector3, b: Vector3, c: Vector3) -> int:
@@ -79,6 +107,7 @@ func add_triangle(a: Vector3, b: Vector3, c: Vector3) -> int:
 	tmin.append(a.min(b).min(c))
 	tmax.append(a.max(b).max(c))
 	tstamp.append(0)
+	_triangle_epoch += 1
 	return ta.size() - 1
 
 
@@ -88,6 +117,7 @@ func triangle_count() -> int:
 
 # Moves door triangles vertically (doors slide up when opened).
 func offset_triangles_y(start: int, count: int, dy: float) -> void:
+	_triangle_epoch += 1
 	var d := Vector3(0, dy, 0)
 	for i in range(start, start + count):
 		ta[i] += d
@@ -104,6 +134,7 @@ static func grid_key(cx: int, cy: int, cz: int) -> int:
 # Static triangles are everything added before this call; later ones (doors) are queried separately.
 func build_grid() -> void:
 	revision += 1
+	_triangle_epoch += 1
 	grid.clear()
 	static_count = ta.size()
 	var tmp := {}
@@ -168,14 +199,167 @@ func gather_nearby_triangles(mn: Vector3, mx: Vector3) -> PackedInt32Array:
 	return out
 
 
-func gather_nearby_boxes(mn: Vector3, mx: Vector3) -> Array:
-	var out: Array = []
-	for box: Box in boxes:
+func _gather_triangles_for(actor: Object, mn: Vector3, mx: Vector3) -> PackedInt32Array:
+	var cache := _player_triangles
+	if actor != null:
+		cache = _triangle_caches.get(actor)
+		if cache == null:
+			cache = TriangleCache.new()
+			_triangle_caches[actor] = cache
+	var have_min := cache.min
+	var have_max := cache.max
+	if cache.epoch != _triangle_epoch or cache.door_count != doors.size() \
+			or mn.x < have_min.x or mn.y < have_min.y or mn.z < have_min.z \
+			or mx.x > have_max.x or mx.y > have_max.y or mx.z > have_max.z:
+		var margin := Vector3(TRIANGLE_CACHE_MARGIN, TRIANGLE_CACHE_MARGIN, TRIANGLE_CACHE_MARGIN)
+		cache.min = mn - margin
+		cache.max = mx + margin
+		cache.triangles = gather_nearby_triangles(cache.min, cache.max)
+		cache.epoch = _triangle_epoch
+		cache.door_count = doors.size()
+	var out := PackedInt32Array()
+	for i in cache.triangles:
+		var a := tmax[i]
+		var b := tmin[i]
+		if a.x < mn.x or b.x > mx.x or a.y < mn.y or b.y > mx.y or a.z < mn.z or b.z > mx.z:
+			continue
+		out.append(i)
+	return out
+
+
+func boxes_changed() -> void:
+	_box_cells.clear()
+	_wide_boxes.clear()
+	_boxes_indexed = 0
+
+
+func _index_boxes() -> void:
+	if _boxes_indexed > boxes.size():
+		boxes_changed()
+	for i in range(_boxes_indexed, boxes.size()):
+		var box: Box = boxes[i]
 		if box.is_empty():
 			continue
+		var min_cx := floori(box.min.x / GRID_CELL_SIZE)
+		var max_cx := floori(box.max.x / GRID_CELL_SIZE)
+		var min_cy := floori(box.min.y / GRID_CELL_SIZE)
+		var max_cy := floori(box.max.y / GRID_CELL_SIZE)
+		var min_cz := floori(box.min.z / GRID_CELL_SIZE)
+		var max_cz := floori(box.max.z / GRID_CELL_SIZE)
+		if (max_cx - min_cx + 1) * (max_cy - min_cy + 1) * (max_cz - min_cz + 1) > MAX_BOX_CELLS:
+			_wide_boxes.append(box)
+			continue
+		for cx in range(min_cx, max_cx + 1):
+			for cy in range(min_cy, max_cy + 1):
+				for cz in range(min_cz, max_cz + 1):
+					var key := grid_key(cx, cy, cz)
+					var cell = _box_cells.get(key)
+					if cell == null:
+						_box_cells[key] = [box]
+					else:
+						cell.append(box)
+	_boxes_indexed = boxes.size()
+
+
+func gather_nearby_boxes(mn: Vector3, mx: Vector3) -> Array:
+	var out: Array = []
+	if boxes.is_empty():
+		return out
+	if _boxes_indexed != boxes.size():
+		_index_boxes()
+	var min_cx := floori(mn.x / GRID_CELL_SIZE)
+	var max_cx := floori(mx.x / GRID_CELL_SIZE)
+	var min_cy := floori(mn.y / GRID_CELL_SIZE)
+	var max_cy := floori(mx.y / GRID_CELL_SIZE)
+	var min_cz := floori(mn.z / GRID_CELL_SIZE)
+	var max_cz := floori(mx.z / GRID_CELL_SIZE)
+	if (max_cx - min_cx + 1) * (max_cy - min_cy + 1) * (max_cz - min_cz + 1) >= boxes.size():
+		for box: Box in boxes:
+			if box.is_empty():
+				continue
+			if box.max.x < mn.x or box.min.x > mx.x or box.max.y < mn.y or box.min.y > mx.y or box.max.z < mn.z or box.min.z > mx.z:
+				continue
+			out.append(box)
+		return out
+	_query_stamp += 1
+	var stamp := _query_stamp
+	for cx in range(min_cx, max_cx + 1):
+		for cy in range(min_cy, max_cy + 1):
+			for cz in range(min_cz, max_cz + 1):
+				var cell = _box_cells.get(grid_key(cx, cy, cz))
+				if cell == null:
+					continue
+				for box: Box in cell:
+					if box.stamp == stamp:
+						continue
+					box.stamp = stamp
+					if box.max.x < mn.x or box.min.x > mx.x or box.max.y < mn.y or box.min.y > mx.y or box.max.z < mn.z or box.min.z > mx.z:
+						continue
+					out.append(box)
+	for box: Box in _wide_boxes:
 		if box.max.x < mn.x or box.min.x > mx.x or box.max.y < mn.y or box.min.y > mx.y or box.max.z < mn.z or box.min.z > mx.z:
 			continue
 		out.append(box)
+	return out
+
+
+static func _actor_key(cx: int, cz: int) -> int:
+	return (cx + ACTOR_CELL_OFFSET) * 65536 + (cz + ACTOR_CELL_OFFSET)
+
+
+static func actor_cell(x: float, z: float) -> int:
+	return _actor_key(floori(x / ACTOR_CELL_SIZE), floori(z / ACTOR_CELL_SIZE))
+
+
+func index_actors(list: Array) -> void:
+	_actors = list
+	_actor_cells.clear()
+	for actor in list:
+		var p: Vector3 = actor.position
+		var key := actor_cell(p.x, p.z)
+		actor.actor_cell = key
+		var cell = _actor_cells.get(key)
+		if cell == null:
+			_actor_cells[key] = [actor]
+		else:
+			cell.append(actor)
+
+
+func actor_moved(actor: Object, from_cell: int, to_cell: int) -> void:
+	var old = _actor_cells.get(from_cell)
+	if old != null:
+		old.erase(actor)
+		if old.is_empty():
+			_actor_cells.erase(from_cell)
+	var cell = _actor_cells.get(to_cell)
+	if cell == null:
+		_actor_cells[to_cell] = [actor]
+	else:
+		cell.append(actor)
+
+
+func gather_nearby_actors(list: Array, x: float, z: float, reach: float) -> Array:
+	if not is_same(list, _actors) or list.is_empty():
+		return list
+	var min_cx := floori((x - reach) / ACTOR_CELL_SIZE)
+	var max_cx := floori((x + reach) / ACTOR_CELL_SIZE)
+	var min_cz := floori((z - reach) / ACTOR_CELL_SIZE)
+	var max_cz := floori((z + reach) / ACTOR_CELL_SIZE)
+	var out: Array = []
+	var shared := true
+	for cx in range(min_cx, max_cx + 1):
+		var row := (cx + ACTOR_CELL_OFFSET) * 65536
+		for cz in range(min_cz, max_cz + 1):
+			var cell = _actor_cells.get(row + cz + ACTOR_CELL_OFFSET)
+			if cell == null:
+				continue
+			if out.is_empty():
+				out = cell
+			else:
+				if shared:
+					out = out.duplicate()
+					shared = false
+				out.append_array(cell)
 	return out
 
 
@@ -185,17 +369,28 @@ func has_line_of_sight(from_pos: Vector3, to_pos: Vector3) -> bool:
 		return true
 	var step_size := 35.0
 	var steps := maxi(1, floori(dist / step_size))
-	var near_boxes := gather_nearby_boxes(from_pos.min(to_pos) - Vector3(25, 25, 25), from_pos.max(to_pos) + Vector3(25, 25, 25))
 	var pad := Vector3(25, 25, 25)
+	var near_boxes := gather_nearby_boxes(from_pos.min(to_pos) - pad, from_pos.max(to_pos) + pad)
+	var tris := PackedInt32Array()
+	var gathered_until := 0
 	for i in range(1, steps):
 		var sample := from_pos.lerp(to_pos, float(i) / steps)
-		var tris := gather_nearby_triangles(sample - pad, sample + pad)
-		for t in tris:
-			var cp := closest_point_triangle_point(ta[t], tb[t], tc[t], sample)
-			if sample.distance_squared_to(cp) <= 400.0:
-				return false
 		for box: Box in near_boxes:
 			if box.contains_point(sample):
+				return false
+		if i >= gathered_until:
+			gathered_until = mini(i + SIGHT_SAMPLES_PER_GATHER, steps)
+			var last := from_pos.lerp(to_pos, float(gathered_until - 1) / steps)
+			tris = gather_nearby_triangles(sample.min(last) - pad, sample.max(last) + pad)
+		var mn := sample - pad
+		var mx := sample + pad
+		for t in tris:
+			var a := tmax[t]
+			var b := tmin[t]
+			if a.x < mn.x or b.x > mx.x or a.y < mn.y or b.y > mx.y or a.z < mn.z or b.z > mx.z:
+				continue
+			var cp := closest_point_triangle_point(ta[t], tb[t], tc[t], sample)
+			if sample.distance_squared_to(cp) <= 400.0:
 				return false
 	return true
 
@@ -309,6 +504,7 @@ func _capsule_triangle(cap_a: Vector3, cap_b: Vector3, i: int) -> void:
 	var v1 := tb[i]
 	var v2 := tc[i]
 	_res_pierced = false
+	var plane_floor_sq := -1.0
 	if tplanar[i] == 1:
 		var n := tn[i]
 		var dA := n.dot(cap_a - v0)
@@ -325,6 +521,8 @@ func _capsule_triangle(cap_a: Vector3, cap_b: Vector3, i: int) -> void:
 				_res_dist = -minf(absf(dA), absf(dB))
 				_res_pierced = true
 				return
+		else:
+			plane_floor_sq = minf(dA * dA, dB * dB) + 1e-5
 
 	var min_dist_sq := INF
 	var pt := closest_point_triangle_point(v0, v1, v2, cap_a)
@@ -334,6 +532,9 @@ func _capsule_triangle(cap_a: Vector3, cap_b: Vector3, i: int) -> void:
 		min_dist_sq = d_sq
 		_res_cap = pc
 		_res_tri = pt
+		if min_dist_sq <= plane_floor_sq:
+			_res_dist = sqrt(min_dist_sq)
+			return
 	pt = closest_point_triangle_point(v0, v1, v2, cap_b)
 	pc = closest_point_segment_point(cap_a, cap_b, pt)
 	d_sq = pc.distance_squared_to(pt)
@@ -341,6 +542,9 @@ func _capsule_triangle(cap_a: Vector3, cap_b: Vector3, i: int) -> void:
 		min_dist_sq = d_sq
 		_res_cap = pc
 		_res_tri = pt
+		if min_dist_sq <= plane_floor_sq:
+			_res_dist = sqrt(min_dist_sq)
+			return
 	_closest_points_segment_segment(cap_a, cap_b, v0, v1)
 	d_sq = _seg_p1.distance_squared_to(_seg_p2)
 	if d_sq < min_dist_sq:
@@ -394,18 +598,29 @@ func resolve_capsule_world(pos: Vector3, foot_offset: float, radius: float, heig
 	var vel_y_padding := absf(vel.y * 0.2) if has_vel else 0.0
 	var qmin := Vector3(pos.x - radius - 30.0, base_y - 50.0 - vel_y_padding, pos.z - radius - 30.0)
 	var qmax := Vector3(pos.x + radius + 30.0, base_y + height + 50.0 + vel_y_padding, pos.z + radius + 30.0)
-	var tris := gather_nearby_triangles(qmin, qmax)
+	var tris := _gather_triangles_for(self_monster, qmin, qmax)
 	var near_boxes := gather_nearby_boxes(qmin, qmax)
+	var sum_radius := radius + MONSTER_CAPSULE_RADIUS
+	var near_actors: Array = gather_nearby_actors(monster_list, pos.x, pos.z, sum_radius + 30.0) if not monster_list.is_empty() else []
 
 	var grounded := false
 	var best_normal := Vector3.ZERO
 	for _iter in 6:
 		var cur_base_y := pos.y - foot_offset
+		var top_y := cur_base_y + height
+		var cap_min_x := pos.x - radius
+		var cap_max_x := pos.x + radius
+		var cap_min_z := pos.z - radius
+		var cap_max_z := pos.z + radius
 		var cap_a := Vector3(pos.x, cur_base_y + radius, pos.z)
-		var cap_b := Vector3(pos.x, cur_base_y + height - radius, pos.z)
+		var cap_b := Vector3(pos.x, top_y - radius, pos.z)
 		var max_pen := 0.0
 
 		for i in tris:
+			var tmx := tmax[i]
+			var tmn := tmin[i]
+			if tmx.x < cap_min_x or tmn.x > cap_max_x or tmx.y < cur_base_y or tmn.y > top_y or tmx.z < cap_min_z or tmn.z > cap_max_z:
+				continue
 			# Exact early-out: a segment farther than `radius` from the triangle's plane cannot touch it.
 			if tplanar[i] == 1:
 				var n := tn[i]
@@ -490,10 +705,8 @@ func resolve_capsule_world(pos: Vector3, foot_offset: float, radius: float, heig
 				max_pen = pen
 				best_normal = cn
 
-		var top_y := cur_base_y + height
-		if not monster_list.is_empty():
-			var sum_radius := radius + MONSTER_CAPSULE_RADIUS
-			for other in monster_list:
+		if not near_actors.is_empty():
+			for other in near_actors:
 				if other == self_monster or other.dead:
 					continue
 				var op: Vector3 = other.position

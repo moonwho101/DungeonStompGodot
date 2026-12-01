@@ -263,14 +263,23 @@ func get_material(tex_alias: String) -> ShaderMaterial:
 # Applies morph-style weights. Frames outside the model are ignored and the remaining weight goes
 # to frame 0, matching three.js morphTargetBaseInfluence.
 func set_pose(mi: GeometryInstance3D, frames: Array, weights: Array) -> void:
+	pack_pose(PackedInt32Array(frames), PackedFloat32Array(weights), frames.size())
+	Materials.set_instance_parameter(mi, &"frames", packed_frames)
+	Materials.set_instance_parameter(mi, &"weights", packed_weights)
+
+
+var packed_frames := Vector4.ZERO
+var packed_weights := Vector4.ZERO
+
+func pack_pose(frames: PackedInt32Array, weights: PackedFloat32Array, count: int, min_weight: float = 0.0) -> void:
 	var f := Vector4.ZERO
 	var w := Vector4.ZERO
 	var n := 0
 	var total := 0.0
-	for k in frames.size():
-		var fr: int = frames[k]
-		var wt: float = weights[k]
-		if fr < 0 or fr >= frame_count or wt <= 0.0 or n >= 4:
+	for k in count:
+		var fr := frames[k]
+		var wt := weights[k]
+		if fr < 0 or fr >= frame_count or wt <= min_weight or n >= 4:
 			continue
 		f[n] = fr
 		w[n] = wt
@@ -287,8 +296,8 @@ func set_pose(mi: GeometryInstance3D, frames: Array, weights: Array) -> void:
 		if not merged and n < 4:
 			f[n] = 0
 			w[n] = base
-	Materials.set_instance_parameter(mi, "frames", f)
-	Materials.set_instance_parameter(mi, "weights", w)
+	packed_frames = f
+	packed_weights = w
 
 
 func frame_aabb(frame: int) -> AABB:
