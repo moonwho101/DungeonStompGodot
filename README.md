@@ -178,6 +178,20 @@ godot --headless --xr-mode off --path . -s res://tests/test_runner.gd
 
 `--xr-mode off` keeps the headless run from waiting on an XR runtime.
 
+### Test levels
+
+For repeatable visual checks, load a hand-built map instead of the random dungeon:
+
+```powershell
+godot --xr-mode off --path . -- --no-xr --test-level=long_corridor --autostart --pos=0,128,0 --rot=180,0 --screenshot=out.png --screenshot-delay=4
+```
+
+`--test-level=<name>` loads `tests/levels/<name>.map` (`--test-level` alone loads `bin/level99.map`). It always starts at the map's `startpos` and never reads or writes your saved run. `--rot=yaw,pitch` only takes effect together with `--pos`. Use `--xr-simulate` instead of `--no-xr` to check the VR view.
+
+| Map | Use |
+|---|---|
+| [long_corridor](tests/levels/long_corridor.map) | One straight ~14,000-unit corridor with an open far end, no monsters or items. Shows how distant geometry, fog, and the sky meet. |
+
 ---
 
 ## 📜 From DirectX 7 to a tracked sword
