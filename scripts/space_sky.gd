@@ -310,6 +310,9 @@ vec3 star_tint(float t) {
 	return c;
 }
 
+const float STAR_SIGMA = 0.0008; // radians, about one Quest 3 / 1080p desktop pixel
+const float SPIKE_WIDTH = 0.0006;
+
 // One star per cell at most, kept inside a margin so it never needs the neighbouring cells.
 vec3 star_layer(vec2 fuv, uint face, float cells, float prob, float energy, float px, uint seed, bool spikes) {
 	const float MARGIN = 0.3;
@@ -323,16 +326,20 @@ vec3 star_layer(vec2 fuv, uint face, float cells, float prob, float energy, floa
 	float cell_ang = (PI * 0.5) / cells;
 	vec2 dv = (g - cell - (MARGIN + (1.0 - 2.0 * MARGIN) * h.xy)) * cell_ang;
 	float reach = MARGIN * cell_ang;
-	float sigma = min(max(px * 0.6, 1e-5), reach * 0.3);
+	// Fixed angular size; widened (with brightness divided by the extra area) only where pixels are coarser, so
+	// stars look the same under XR variable-rate shading, whose coarse periphery has larger derivatives.
+	float sigma_ref = min(STAR_SIGMA, reach * 0.3);
+	float wide = max(px * 0.6, sigma_ref);
+	float sigma = min(wide, reach * 0.3);
 	float r2 = dot(dv, dv);
 	float b = energy * (0.15 + pow(h2.x, 5.0) * 2.2);
 	float twinkle = 0.72 + 0.28 * sin(TIME * (1.3 + 3.5 * h2.y) + h2.z * 60.0);
-	float s = exp(-r2 / (2.0 * sigma * sigma));
+	float s = exp(-r2 / (2.0 * sigma * sigma)) * (sigma_ref * sigma_ref) / (wide * wide);
 	if (spikes) {
 		float bright = smoothstep(0.55, 0.95, h2.x);
 		float fade = smoothstep(reach, reach * 0.35, max(abs(dv.x), abs(dv.y)));
-		float w = px * 0.55;
-		float sp = exp(-abs(dv.y) / w) * exp(-abs(dv.x) / (reach * 0.22)) + exp(-abs(dv.x) / w) * exp(-abs(dv.y) / (reach * 0.22));
+		float w = max(px * 0.55, SPIKE_WIDTH);
+		float sp = (exp(-abs(dv.y) / w) * exp(-abs(dv.x) / (reach * 0.22)) + exp(-abs(dv.x) / w) * exp(-abs(dv.y) / (reach * 0.22))) * (SPIKE_WIDTH / w);
 		s += (sp * 0.35 + exp(-sqrt(r2) / (reach * 0.12)) * 0.12) * bright * fade;
 	}
 	return star_tint(fract(h2.y * 7.31 + h.x)) * b * twinkle * s;
@@ -353,7 +360,8 @@ vec3 ether_star(vec3 d, float px) {
 	vec2 p = vec2(dot(d, t), dot(d, b));
 	float r = length(p);
 	float pulse = 0.9 + 0.1 * sin(TIME * 0.7);
-	vec3 col = vec3(1.0, 0.98, 1.0) * exp(-r * r / (2.0 * pow(max(px, 0.0012), 2.0))) * 3.0;
+	float core = max(px, 0.0012);
+	vec3 col = vec3(1.0, 0.98, 1.0) * exp(-r * r / (2.0 * core * core)) * 3.0 * pow(0.0012 / core, 2.0);
 	col += vec3(0.62, 0.7, 1.0) * exp(-r / 0.006) * 0.9 * pulse;
 	col += vec3(0.42, 0.25, 0.85) * exp(-r / 0.045) * 0.22 * pulse;
 	col += vec3(0.15, 0.32, 0.55) * exp(-r / 0.2) * 0.06;
@@ -361,7 +369,7 @@ vec3 ether_star(vec3 d, float px) {
 	float spike = exp(-abs(p.y) / w) * exp(-abs(p.x) / 0.07) + exp(-abs(p.x) / w) * exp(-abs(p.y) / 0.07);
 	vec2 p45 = vec2(p.x + p.y, p.x - p.y) * 0.7071;
 	spike += 0.4 * (exp(-abs(p45.y) / w) * exp(-abs(p45.x) / 0.035) + exp(-abs(p45.x) / w) * exp(-abs(p45.y) / 0.035));
-	col += vec3(0.75, 0.82, 1.0) * spike * 0.8 * pulse;
+	col += vec3(0.75, 0.82, 1.0) * spike * 0.8 * pulse * (0.0008 / w);
 	return col;
 }
 
@@ -389,8 +397,8 @@ vec3 meteor(vec3 d, float px) {
 	if (along < 0.0 || along > tail) {
 		return vec3(0.0);
 	}
-	float w = max(px * 0.8, 0.0006);
-	float line = exp(-abs(dot(d, n)) / w);
+	float w = max(px * 0.8, 0.001);
+	float line = exp(-abs(dot(d, n)) / w) * (0.001 / w);
 	float fade = sin(prog * PI);
 	float k = 1.0 - along / tail;
 	return mix(vec3(0.5, 0.75, 1.0), vec3(1.0, 0.95, 1.0), k) * line * k * k * fade * 2.2;
@@ -400,7 +408,9 @@ void sky() {
 	vec3 d = normalize(EYEDIR);
 	vec3 col = sample_panorama(d);
 	if (!AT_CUBEMAP_PASS) {
-		float px = max(length(dFdx(d)), length(dFdy(d)));
+		// Fixed pixel footprint, not dFdx/dFdy: Quest's variable-rate shading changes the derivatives across the
+		// view, which made the stars brighter or dimmer in a head-locked rectangle.
+		const float px = 0.0009;
 		uint face;
 		vec2 fuv = cube_coords(d, face);
 		float band = exp(-pow(dot(d, band_normal) / 0.32, 2.0));
