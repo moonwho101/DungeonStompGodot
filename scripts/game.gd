@@ -7,6 +7,7 @@ const PLAYER_GUNS := ["AXE", "FLAMESWORD", "BASTARDSWORD", "BATTLEAXE", "ICESWOR
 	"MORNINGSTAR", "SPIKEDFLAIL", "SPLITSWORD", "SUPERFLAMESWORD", "MAGIC MISSILE", "FIREBALL", "LIGHTNING", "HEALING"]
 const SPELL_NAMES := ["MAGIC MISSILE", "FIREBALL", "LIGHTNING", "HEALING"]
 const DEFAULT_WEAPONS := ["AXE", "MAGIC MISSILE", "FIREBALL", "LIGHTNING", "HEALING"]
+const DUPLICATE_WEAPON_XP := 15
 const WEAPON_DAMAGE := {
 	"AXE": 4, "FLAMESWORD": 5, "BASTARDSWORD": 6, "BATTLEAXE": 7, "ICESWORD": 8, "LIGHTNINGSWORD": 9,
 	"MORNINGSTAR": 10, "SPIKEDFLAIL": 11, "SPLITSWORD": 12, "SUPERFLAMESWORD": 13,
@@ -937,7 +938,10 @@ func _build_game_world(override_map_text: String) -> void:
 		elif saved_map is String and saved_map != "":
 			map_text = saved_map
 		elif saved_run is Dictionary:
-			map_text = _new_level_map_text(gen_options)
+			var generation_opts := gen_options.duplicate()
+			if saved_run.get("unlockedWeapons") is Array:
+				generation_opts["ownedWeapons"] = saved_run.unlockedWeapons.duplicate()
+			map_text = _new_level_map_text(generation_opts)
 			storage_set(MAP_KEY, map_text)
 		else:
 			map_text = custom_map_text()
@@ -1344,6 +1348,7 @@ func generate_and_load_new_level(descend: bool = false, override_options: Dictio
 	var opts := gen_options.duplicate()
 	opts.merge(override_options, true)
 	opts["dungeonDepth"] = dungeon_depth
+	opts["ownedWeapons"] = unlocked_weapons.duplicate()
 	# Explicit generation requests (the menu's Generate Dungeon) always use the generator.
 	var map_text := _new_level_map_text(opts) if override_options.is_empty() else DungeonGenerator.generate(opts)
 	storage_set(MAP_KEY, map_text)
@@ -1378,6 +1383,8 @@ func _new_level_map_text(opts: Dictionary) -> String:
 	print("Generating new dungeon level...")
 	var generation_opts := opts.duplicate()
 	generation_opts["dungeonDepth"] = dungeon_depth
+	if not generation_opts.has("ownedWeapons"):
+		generation_opts["ownedWeapons"] = unlocked_weapons.duplicate()
 	return DungeonGenerator.generate(generation_opts)
 
 # ---------------------------------------------------------------- Input
@@ -2251,8 +2258,12 @@ func _collect_pickup(pk: Dictionary) -> void:
 			label = "+" + unlocked
 			color_hex = 0x38bdf8
 			color_css = "#38bdf8"
-			# Only switch to the weapon the first time it is picked up
-			if not was_unlocked:
+			if was_unlocked:
+				add_player_xp(DUPLICATE_WEAPON_XP)
+				label = "DUPLICATE %s: +%d XP" % [unlocked, DUPLICATE_WEAPON_XP]
+				color_hex = 0xeab308
+				color_css = "#facc15"
+			else:
 				var idx := PLAYER_GUNS.find(unlocked)
 				if idx != -1:
 					current_gun_index = idx

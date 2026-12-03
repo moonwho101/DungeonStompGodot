@@ -14,10 +14,11 @@ class WeaponProgressionTests(unittest.TestCase):
         choose_weapon = generator.choose_progression_weapon
         history = []
 
-        def record_choice(level, depth, previous):
+        def record_choice(level, depth, previous, owned_weapons=()):
             if previous:
                 self.assertEqual(previous, history[-1][1])
-            weapon = choose_weapon(level, depth, previous)
+            self.assertEqual(owned_weapons, ('FLAMESWORD',))
+            weapon = choose_weapon(level, depth, previous, owned_weapons)
             history.append((previous, weapon))
             return weapon
 
@@ -31,10 +32,26 @@ class WeaponProgressionTests(unittest.TestCase):
                 for _ in range(2):
                     history.clear()
                     generator.generate(seed=123, num_objects_to_place=150,
-                                       dungeon_depth=8, weapon_progression=True)
+                                       dungeon_depth=8, weapon_progression=True, owned_weapons=('FLAMESWORD',))
                     self.assertGreater(len(history), 1)
                     self.assertEqual(history[0][0], '')
                     self.assertTrue(any(previous for previous, _ in history))
+
+    def test_ownership_weight_combines_with_repeat_penalty(self):
+        rng = random.Random(123)
+        owned = ('SPIKEDFLAIL', 'SPLITSWORD')
+        with patch.object(generator, 'random', rng):
+            for previous in ('', 'SUPERFLAMESWORD'):
+                with self.subTest(previous=previous):
+                    counts = dict.fromkeys(generator.WEAPON_TIERS[2], 0)
+                    for _ in range(12000):
+                        counts[generator.choose_progression_weapon(2, 8, previous, owned)] += 1
+                    expected_new = 6000 if not previous else 4000
+                    expected_owned = 3000 if not previous else 4000
+                    self.assertLess(abs(counts['SUPERFLAMESWORD'] - expected_new), 250)
+                    self.assertLess(abs(counts['SPIKEDFLAIL'] - expected_owned), 250)
+                    self.assertLess(abs(counts['SPLITSWORD'] - expected_owned), 250)
+            self.assertEqual(generator.choose_progression_weapon(1, 3, 'ICESWORD', ('ICESWORD',)), 'ICESWORD')
 
     def test_excitement_boundaries_and_fallback(self):
         for roll, expected in ((0.099999, generator.WEAPON_TIERS[1]),
@@ -138,7 +155,8 @@ class WeaponProgressionTests(unittest.TestCase):
                     generator.generate(seed=123, num_objects_to_place=150)
                     default_map = (root / 'bin' / 'level1.map').read_text()
                     generator.generate(seed=123, num_objects_to_place=150,
-                                       dungeon_depth=8, weapon_progression=False)
+                                       dungeon_depth=8, weapon_progression=False,
+                                       owned_weapons=generator.WEAPON_PROGRESSION)
                     self.assertEqual(default_map, (root / 'bin' / 'level1.map').read_text())
 
 

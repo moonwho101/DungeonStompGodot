@@ -24,6 +24,7 @@ func _run_tests() -> void:
 	_parsers_unit_tests()
 	_collision_unit_tests()
 	_generator_unit_tests()
+	_weapon_pickup_tests()
 	_monster_config_tests()
 	_asset_load_tests()
 	await _fall_and_attack_tests()
@@ -338,7 +339,7 @@ func _generator_unit_tests() -> void:
 	check(DungeonGenerator.weapon_types_for_level(2, 20, false) == ["SPLITSWORD", "SPIKEDFLAIL", "SUPERFLAMESWORD"],
 		"disabled progression preserves the original weapon tier")
 	var unchanged := DungeonGenerator.generate({"numObjectsToPlace": 150, "seed": "test-seed",
-		"dungeonDepth": 8, "weaponProgression": false})
+		"dungeonDepth": 8, "weaponProgression": false, "ownedWeapons": ordered})
 	check(a == unchanged, "disabled progression preserves seeded map output")
 
 	for dungeon_depth in [1, 3, 6, 8]:
@@ -384,6 +385,22 @@ func _generator_unit_tests() -> void:
 			fallback_valid = false
 	check(fallback_valid, "excitement cannot bypass locks and single-candidate pools may repeat")
 
+	var owned := ["SPIKEDFLAIL", "SPLITSWORD"]
+	for previous in ["", "SUPERFLAMESWORD"]:
+		var counts := {"SPIKEDFLAIL": 0, "SPLITSWORD": 0, "SUPERFLAMESWORD": 0}
+		var ownership_rng := DungeonGenerator.Rng.new("ownership-" + previous)
+		for _sample in 12000:
+			var weapon := DungeonGenerator.choose_progression_weapon(2, 8, previous, ownership_rng, owned)
+			counts[weapon] += 1
+		var expected_new := 6000 if previous == "" else 4000
+		var expected_owned := 3000 if previous == "" else 4000
+		check(absi(int(counts.SUPERFLAMESWORD) - expected_new) < 250
+			and absi(int(counts.SPIKEDFLAIL) - expected_owned) < 250
+			and absi(int(counts.SPLITSWORD) - expected_owned) < 250,
+			"unowned weapons have double weight and combine with repeat penalty (previous: %s)" % previous)
+	check(DungeonGenerator.choose_progression_weapon(1, 3, "ICESWORD", fallback_rng, ["ICESWORD"]) == "ICESWORD",
+		"an owned single-candidate weapon remains eligible")
+
 	var drop_totals := {1: 0, 3: 0, 8: 0}
 	for depth: int in drop_totals:
 		for seed_index in 40:
@@ -411,6 +428,86 @@ func _generator_unit_tests() -> void:
 	check(game.gen_options.weaponProgression, "weapon progression survives partial option updates")
 	game.set_generation_options({"weaponProgression": false})
 	check(not game.gen_options.weaponProgression, "weapon progression can be switched off")
+	game.free()
+
+
+class PickupTestGame:
+	extends Game
+	var mesh_updates := 0
+
+	func update_player_hud() -> void:
+		pass
+
+	func update_weapon_mesh() -> void:
+		mesh_updates += 1
+
+	func vibrate(_duration_ms: float, _weak: float, _strong: float) -> void:
+		pass
+
+
+class PickupTestAudio:
+	extends AudioManager
+
+	func play_pickup_sound(_is_health: bool = true) -> void:
+		pass
+
+	func play_sound(_filename: String, _volume: float = 1.0) -> void:
+		pass
+
+
+class PickupTestEffects:
+	extends Effects
+	var texts: Array[String] = []
+
+	func create_floating_text(text: String, _pos: Vector3, _css: String = "#38bdf8") -> void:
+		texts.append(text)
+
+	func create_pickup_particle_burst(_pos: Vector3, _color_hex: int = 0x38bdf8) -> void:
+		pass
+
+
+class PickupTestUI:
+	extends GameUI
+
+	func flash_screen(_kind: String, _opacity: float, _hold_ms: float) -> void:
+		pass
+
+
+func _weapon_pickup_tests() -> void:
+	print("\n--- Weapon pickup rewards ---")
+	var game := PickupTestGame.new()
+	var effects := PickupTestEffects.new()
+	game.fx = effects
+	game.audio = PickupTestAudio.new()
+	game.ui = PickupTestUI.new()
+	game.camera = Camera3D.new()
+	for child in [game.fx, game.audio, game.ui, game.camera]:
+		game.add_child(child)
+	var pickup := {"name": "FLAMESWORD", "def": {"type": "weapon", "amount": 50}, "position": Vector3.ZERO}
+	game._collect_pickup(pickup)
+	check("FLAMESWORD" in game.unlocked_weapons and game.current_gun_name() == "FLAMESWORD"
+		and game.player_stats.xp == 0 and game.mesh_updates == 1,
+		"first weapon pickup unlocks and equips without duplicate XP")
+	game.current_gun_index = 0
+	for progression in [false, true]:
+		game.gen_options.weaponProgression = progression
+		var before_xp := float(game.player_stats.xp)
+		game._collect_pickup(pickup)
+		check(game.player_stats.xp == before_xp + 15 and game.current_gun_name() == "AXE"
+			and game.mesh_updates == 1 and game.unlocked_weapons.count("FLAMESWORD") == 1,
+			"duplicate awards 15 XP without switching or re-unlocking (progression: %s)" % progression)
+		check(effects.texts.back() == "DUPLICATE FLAMESWORD: +15 XP",
+			"duplicate message identifies weapon and XP reward")
+	game.player_stats.xp = game.player_stats.nextXp - 10
+	game._collect_pickup(pickup)
+	check(game.player_stats.level == 2 and game.player_stats.xp == 5,
+		"duplicate XP uses the normal level-up path")
+	game.unlocked_weapons.append("LIGHTNINGSWORD")
+	var lightning_charges: int = game.spell_counts.LIGHTNING
+	var before_xp := float(game.player_stats.xp)
+	game._collect_pickup({"name": "LIGHTNINGSWORD", "def": {"type": "weapon", "amount": 50}, "position": Vector3.ZERO})
+	check(game.player_stats.xp == before_xp + 15 and game.spell_counts.LIGHTNING == lightning_charges,
+		"duplicate Lightning Sword grants XP rather than spell charges")
 	game.free()
 
 
