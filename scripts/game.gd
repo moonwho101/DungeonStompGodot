@@ -122,6 +122,8 @@ var current_gun_index := 0
 var dungeon_depth := 1
 var gen_options := {"numObjectsToPlace": 225, "seed": null}
 var normal_maps_enabled := true
+var sky_enabled := false # Options > Sky; off by default
+var _space_sky: SpaceSky # created the first time the sky is turned on, so its panorama bake costs nothing when off
 
 # Player weapon view model
 var gun_mesh: MeshInstance3D = null
@@ -159,6 +161,9 @@ var _has_debug_pos := false
 var _debug_rot := Vector2.ZERO
 var _debug_calm := false
 var _debug_menu := "" # --menu=<view>: open this menu view once loaded (screenshot checks)
+# --test-level[=<name>]: always play bin/level99.map (or tests/levels/<name>.map) from its start, ignoring and
+# never writing the saved run, so visual checks are repeatable and leave the player's save alone.
+var _test_level_path := ""
 
 
 func _ready() -> void:
@@ -192,6 +197,10 @@ func _parse_cmdline() -> void:
 			_debug_calm = true
 		elif arg.begins_with("--menu="):
 			_debug_menu = arg.substr(7)
+		elif arg == "--test-level":
+			_test_level_path = CUSTOM_MAP_PATH
+		elif arg.begins_with("--test-level="):
+			_test_level_path = "tests/levels/%s.map" % arg.substr(13)
 
 
 func _setup_scene() -> void:
@@ -427,11 +436,14 @@ func _init_game() -> void:
 			gamepad.set_sensitivity(float(saved_opts.controllerSens))
 		if saved_opts.get("showHud") is bool:
 			ui.set_hud_visible(saved_opts.showHud)
+		if saved_opts.get("sky") is bool:
+			sky_enabled = saved_opts.sky
 	set_normal_maps_enabled(normal_maps_enabled)
+	set_sky_enabled(sky_enabled)
 	ui.sync_options()
 
 	var saved_run = storage_get(SAVE_KEY)
-	var has_save: bool = saved_run is Dictionary and int(saved_run.get("version", 0)) == 1
+	var has_save: bool = saved_run is Dictionary and int(saved_run.get("version", 0)) == 1 and _test_level_path == ""
 	if has_save:
 		ui.set_resume_enabled(true)
 		ui.set_prompt("Saved run at Depth %d (Hero LVL %d). Loading..." % [int(saved_run.get("depth", 1)),
@@ -631,9 +643,25 @@ func set_normal_maps_enabled(enabled: bool) -> void:
 	ui.set_toggle_info("normalmap", enabled)
 
 
+# Off: the original flat dark background. On: the SpaceSky backdrop, with distant fog tinted by it.
+func set_sky_enabled(enabled: bool) -> void:
+	sky_enabled = enabled
+	if enabled:
+		if _space_sky == null:
+			_space_sky = SpaceSky.new()
+			add_child(_space_sky)
+		_space_sky.apply_to(environment)
+		environment.fog_aerial_perspective = 0.85
+	else:
+		environment.background_mode = Environment.BG_COLOR
+		environment.sky = null
+		environment.fog_aerial_perspective = 0.0
+
+
 func saved_game_options() -> Dictionary:
 	return {
 		"normalMaps": normal_maps_enabled,
+		"sky": sky_enabled,
 		"music": audio.is_music_on(),
 		"controllerVibration": gamepad.vibration_enabled,
 		"controllerInvertY": gamepad.invert_y,
@@ -719,7 +747,7 @@ static func _to_base36(v: int) -> String:
 
 func save_current_run(background: bool = false) -> void:
 	# Never save before the saved world has been restored or while a level is being built.
-	if not world_ready or level_loading or level_load_in_flight:
+	if not world_ready or level_loading or level_load_in_flight or _test_level_path != "":
 		return
 	var pos := camera.position
 	if not (is_finite(pos.x) and is_finite(pos.y) and is_finite(pos.z)):
@@ -896,7 +924,11 @@ func _build_game_world(override_map_text: String) -> void:
 		# map is missing gets a new dungeon.
 		var saved_run = storage_get(SAVE_KEY)
 		var saved_map = storage_get(MAP_KEY)
-		if saved_run is Dictionary and saved_run.get("mapSource") == "bundled":
+		if _test_level_path != "":
+			map_text = DataPaths.read_text(_test_level_path)
+			if map_text == "":
+				push_error("--test-level: %s not found" % _test_level_path)
+		elif saved_run is Dictionary and saved_run.get("mapSource") == "bundled":
 			map_text = ""
 		elif saved_map is String and saved_map != "":
 			map_text = saved_map
