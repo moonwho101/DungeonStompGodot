@@ -19,6 +19,24 @@ uniform vec3 moon_dir;
 uniform float moon_radius;
 uniform vec3 galaxy_dir;
 uniform vec2 tex_size;
+// Tweakables (set from the SpaceSky constants below).
+uniform float nebula_amount = 1.0;
+uniform float nebula_scale = 3.2;
+uniform float nebula_warp = 3.2;
+uniform float band_width = 0.24;
+uniform float dust_lanes = 0.88;
+uniform vec3 nebula_violet = vec3(0.085, 0.022, 0.20);
+uniform vec3 nebula_magenta = vec3(0.21, 0.018, 0.12);
+uniform vec3 nebula_teal = vec3(0.0, 0.12, 0.15);
+uniform vec3 nebula_gold = vec3(0.34, 0.18, 0.06);
+uniform bool show_planet = true;
+uniform vec3 planet_color_a = vec3(0.035, 0.085, 0.14);
+uniform vec3 planet_color_b = vec3(0.17, 0.09, 0.30);
+uniform vec3 planet_atmosphere = vec3(0.06, 0.32, 0.42);
+uniform bool show_moon = true;
+uniform bool show_galaxy = true;
+uniform float galaxy_size = 0.1;
+uniform float galaxy_brightness = 1.0;
 
 float hash13(vec3 p3) {
 	p3 = fract(p3 * 0.1031);
@@ -60,11 +78,11 @@ vec3 space_background(vec3 d) {
 	float bh = dot(d, band_normal);
 	vec3 q = d * 2.0;
 	vec3 warp = vec3(fbm(q + vec3(1.7, 9.2, 3.1), 4), fbm(q + vec3(8.3, 2.8, 5.5), 4), fbm(q + vec3(4.1, 6.6, 1.3), 4)) - 0.5;
-	vec3 r = d * 3.2 + warp * 3.2;
+	vec3 r = d * nebula_scale + warp * nebula_warp;
 	float n1 = fbm(r, 6);
 	float n2 = fbm(r * 2.3 + vec3(13.0), 5);
 	float hue = fbm(d * 1.3 + warp + vec3(20.0), 3);
-	float width = 0.24 + 0.28 * (fbm(d * 1.8 + vec3(3.0), 3) - 0.5) + 0.12 * (n1 - 0.5);
+	float width = band_width + 0.28 * (fbm(d * 1.8 + vec3(3.0), 3) - 0.5) + 0.12 * (n1 - 0.5);
 	float band = exp(-pow(bh / width, 2.0));
 	float core = exp(-pow(bh / (width * 0.35), 2.0));
 
@@ -73,19 +91,20 @@ vec3 space_background(vec3 d) {
 	float clouds = smoothstep(0.40, 0.72, n1);
 	float wisps = smoothstep(0.42, 0.78, n2);
 	float scatter = smoothstep(0.52, 0.76, fbm(r * 0.7 + vec3(40.0), 4));
-	vec3 violet = vec3(0.085, 0.022, 0.20);
-	vec3 magenta = vec3(0.21, 0.018, 0.12);
-	vec3 teal = vec3(0.0, 0.12, 0.15);
-	vec3 gold = vec3(0.34, 0.18, 0.06);
+	vec3 violet = nebula_violet;
+	vec3 magenta = nebula_magenta;
+	vec3 teal = nebula_teal;
+	vec3 gold = nebula_gold;
 	vec3 neb = mix(violet, magenta, smoothstep(0.42, 0.62, hue));
 	neb = mix(neb, teal, smoothstep(0.48, 0.72, n2 + (hue - 0.5) * 1.5) * 0.85);
 	float amount = band * (0.2 + 1.3 * clouds) + scatter * clouds * 0.75;
-	col += neb * amount * (0.45 + 1.1 * wisps);
-	col += teal * scatter * wisps * 0.55 * (1.0 - band);
-	col += gold * core * smoothstep(0.38, 0.8, n1) * 1.1;
-	col += vec3(0.04, 0.034, 0.05) * band * smoothstep(0.35, 0.9, n2);
+	vec3 glow = neb * amount * (0.45 + 1.1 * wisps);
+	glow += teal * scatter * wisps * 0.55 * (1.0 - band);
+	glow += gold * core * smoothstep(0.38, 0.8, n1) * 1.1;
+	glow += vec3(0.04, 0.034, 0.05) * band * smoothstep(0.35, 0.9, n2);
+	col += glow * nebula_amount;
 	float dust = smoothstep(0.47, 0.66, fbm(r * 1.7 + vec3(7.0), 5)) * band;
-	col *= 1.0 - 0.88 * dust;
+	col *= 1.0 - dust_lanes * dust;
 	return col;
 }
 
@@ -95,7 +114,7 @@ vec3 add_galaxy(vec3 col, vec3 d) {
 	}
 	vec3 t = normalize(cross(galaxy_dir, vec3(0.2, 1.0, 0.1)));
 	vec3 b = cross(galaxy_dir, t);
-	vec2 p = vec2(dot(d, t), dot(d, b)) / 0.1;
+	vec2 p = vec2(dot(d, t), dot(d, b)) / galaxy_size;
 	float ca = cos(0.6);
 	float sa = sin(0.6);
 	p = mat2(vec2(ca, sa), vec2(-sa, ca)) * p;
@@ -109,7 +128,7 @@ vec3 add_galaxy(vec3 col, vec3 d) {
 	vec3 g = vec3(0.40, 0.36, 0.75) * disk * arms * (0.4 + clump) * 0.5;
 	g += vec3(0.22, 0.10, 0.35) * disk * 0.12;
 	g += vec3(1.0, 0.78, 0.52) * bulge * 0.7;
-	return col + g;
+	return col + g * galaxy_brightness;
 }
 
 float ring_density(float rr) {
@@ -146,7 +165,7 @@ vec3 add_planet(vec3 col, vec3 d, float texel) {
 	vec3 q = normalize(d * dot(d, c) - c + vec3(1e-6));
 	float lit_side = smoothstep(-0.35, 0.6, dot(q, sun_dir));
 	if (x > 1.0 && dot(d, c) > 0.0) {
-		col += vec3(0.06, 0.32, 0.42) * exp(-(x - 1.0) * 14.0) * lit_side * 0.55;
+		col += planet_atmosphere * exp(-(x - 1.0) * 14.0) * lit_side * 0.55;
 		col += vec3(0.08, 0.04, 0.18) * exp(-(x - 1.0) * 4.0) * 0.12;
 	}
 
@@ -155,7 +174,7 @@ vec3 add_planet(vec3 col, vec3 d, float texel) {
 		float lat = dot(n, planet_axis);
 		float swirl = fbm(n * 3.5 + vec3(0.0, lat * 5.0, 0.0), 5);
 		float bands = 0.5 + 0.5 * sin(lat * 24.0 + swirl * 7.0);
-		vec3 surf = mix(vec3(0.035, 0.085, 0.14), vec3(0.17, 0.09, 0.30), bands);
+		vec3 surf = mix(planet_color_a, planet_color_b, bands);
 		surf = mix(surf, vec3(0.36, 0.26, 0.20), smoothstep(0.6, 0.82, swirl) * 0.55);
 		float diff = smoothstep(-0.08, 0.55, ndl);
 		// Rings cast a shadow onto the planet.
@@ -234,9 +253,15 @@ void fragment() {
 	float s = hash13(vec3(floor(FRAGCOORD.xy), 7.0));
 	float band = exp(-pow(dot(d, band_normal) / 0.3, 2.0));
 	col += vec3(0.5, 0.48, 0.6) * pow(s, 600.0) * (0.2 + 0.8 * band) * cos(lat);
-	col = add_galaxy(col, d);
-	col = add_planet(col, d, texel);
-	col = add_moon(col, d, texel);
+	if (show_galaxy) {
+		col = add_galaxy(col, d);
+	}
+	if (show_planet) {
+		col = add_planet(col, d, texel);
+	}
+	if (show_moon) {
+		col = add_moon(col, d, texel);
+	}
 	vec3 enc = linear_to_srgb(col);
 	enc += (hash13(vec3(FRAGCOORD.xy, 3.0)) - 0.5) / 255.0;
 	COLOR = vec4(enc, 1.0);
@@ -250,6 +275,13 @@ uniform sampler2D panorama : filter_linear, repeat_disable, hint_default_black;
 uniform float nebula_energy = 0.8;
 uniform float star_energy = 1.0;
 uniform bool meteors = true;
+uniform float star_density = 1.0;
+uniform float star_size = 0.0008; // radians, about one Quest 3 / 1080p desktop pixel
+uniform float twinkle_amount = 0.28;
+uniform float twinkle_speed = 1.0;
+uniform float sun_star_energy = 1.0;
+uniform float meteor_interval = 11.0;
+uniform float meteor_energy = 1.0;
 // The Compatibility renderer writes sky colour without the linear->sRGB conversion.
 uniform bool output_srgb = false;
 uniform vec3 sun_dir;
@@ -310,7 +342,6 @@ vec3 star_tint(float t) {
 	return c;
 }
 
-const float STAR_SIGMA = 0.0008; // radians, about one Quest 3 / 1080p desktop pixel
 const float SPIKE_WIDTH = 0.0006;
 
 // One star per cell at most, kept inside a margin so it never needs the neighbouring cells.
@@ -319,7 +350,7 @@ vec3 star_layer(vec2 fuv, uint face, float cells, float prob, float energy, floa
 	vec2 g = fuv * cells;
 	vec2 cell = floor(g);
 	vec3 h = hash3(uvec3(uvec2(cell + 8192.0), face + seed * 8u));
-	if (h.z > prob) {
+	if (h.z > prob * star_density) {
 		return vec3(0.0);
 	}
 	vec3 h2 = hash3(uvec3(uvec2(cell + 8192.0), face + seed * 8u + 64u));
@@ -328,12 +359,12 @@ vec3 star_layer(vec2 fuv, uint face, float cells, float prob, float energy, floa
 	float reach = MARGIN * cell_ang;
 	// Fixed angular size; widened (with brightness divided by the extra area) only where pixels are coarser, so
 	// stars look the same under XR variable-rate shading, whose coarse periphery has larger derivatives.
-	float sigma_ref = min(STAR_SIGMA, reach * 0.3);
+	float sigma_ref = min(star_size, reach * 0.3);
 	float wide = max(px * 0.6, sigma_ref);
 	float sigma = min(wide, reach * 0.3);
 	float r2 = dot(dv, dv);
 	float b = energy * (0.15 + pow(h2.x, 5.0) * 2.2);
-	float twinkle = 0.72 + 0.28 * sin(TIME * (1.3 + 3.5 * h2.y) + h2.z * 60.0);
+	float twinkle = 1.0 - twinkle_amount + twinkle_amount * sin(TIME * twinkle_speed * (1.3 + 3.5 * h2.y) + h2.z * 60.0);
 	float s = exp(-r2 / (2.0 * sigma * sigma)) * (sigma_ref * sigma_ref) / (wide * wide);
 	if (spikes) {
 		float bright = smoothstep(0.55, 0.95, h2.x);
@@ -374,8 +405,8 @@ vec3 ether_star(vec3 d, float px) {
 }
 
 vec3 meteor(vec3 d, float px) {
-	const float PERIOD = 11.0;
 	const float DURATION = 0.9;
+	float PERIOD = max(meteor_interval, DURATION + 0.1);
 	float slot = floor(TIME / PERIOD);
 	vec3 h = hash3(uvec3(uint(slot + 1000.0), 77u, 913u));
 	float start = h.x * (PERIOD - DURATION);
@@ -401,7 +432,7 @@ vec3 meteor(vec3 d, float px) {
 	float line = exp(-abs(dot(d, n)) / w) * (0.001 / w);
 	float fade = sin(prog * PI);
 	float k = 1.0 - along / tail;
-	return mix(vec3(0.5, 0.75, 1.0), vec3(1.0, 0.95, 1.0), k) * line * k * k * fade * 2.2;
+	return mix(vec3(0.5, 0.75, 1.0), vec3(1.0, 0.95, 1.0), k) * line * k * k * fade * 2.2 * meteor_energy;
 }
 
 void sky() {
@@ -420,7 +451,7 @@ void sky() {
 		stars += star_layer(fuv, face, 70.0, 0.32 + 0.3 * band, 0.55, px, 2u, false);
 		stars += star_layer(fuv, face, 22.0, 0.3, 1.1, px, 3u, true);
 		float occl = 1.0 - max(disc_mask(d, planet_dir, planet_radius), disc_mask(d, moon_dir, moon_radius));
-		col += (stars * star_energy + ether_star(d, px)) * occl;
+		col += (stars * star_energy + ether_star(d, px) * sun_star_energy) * occl;
 		if (meteors) {
 			col += meteor(d, px) * occl;
 		}
@@ -433,14 +464,59 @@ void sky() {
 }
 """
 
-const SUN_DIRECTION := Vector3(2500, 6000, 1500)
-const BAND_NORMAL := Vector3(0.35, 0.55, -0.75)
+# ============================================================================================================
+# SKY SETTINGS: tweak these and restart the game. Defaults reproduce the current look.
+# Colours are linear (not sRGB): Color(r, g, b) with values usually well below 1.0. Brightness/amount values are
+# multipliers where 1.0 is the default look, 0.0 turns that element off.
+# ============================================================================================================
+
+# --- Layout (directions are "where in the sky"; y is up, they don't need to be normalised) ---
+const SUN_DIRECTION := Vector3(2500, 6000, 1500) # the bright ether star; also aims the scene's light
+const BAND_NORMAL := Vector3(0.35, 0.55, -0.75) # the nebula band runs around the sky perpendicular to this
 const PLANET_DIRECTION := Vector3(-0.55, 0.3, -0.78)
-const PLANET_RADIUS := 0.13
-const PLANET_AXIS := Vector3(0.45, 0.71, 0.55)
+const PLANET_RADIUS := 0.13 # radians (0.13 ≈ 7.5°)
+const PLANET_AXIS := Vector3(0.45, 0.71, 0.55) # tilt of the planet's bands and rings
 const MOON_DIRECTION := Vector3(-0.05, 0.42, -0.9)
-const MOON_RADIUS := 0.028
+const MOON_RADIUS := 0.028 # radians
 const GALAXY_DIRECTION := Vector3(0.6, 0.75, -0.3)
+
+# --- Show / hide ---
+const SHOW_PLANET := true
+const SHOW_MOON := true
+const SHOW_GALAXY := true
+const SHOOTING_STARS := true
+
+# --- Nebula (baked once at startup) ---
+const NEBULA_BRIGHTNESS := 0.8 # overall brightness of the baked backdrop (nebula, planet, moon, galaxy)
+const NEBULA_AMOUNT := 1.0 # how much glowing gas there is
+const NEBULA_SCALE := 3.2 # higher = smaller, busier clouds
+const NEBULA_WARP := 3.2 # higher = more swirly, twisted clouds
+const NEBULA_BAND_WIDTH := 0.24 # thickness of the main band across the sky
+const NEBULA_DUST := 0.88 # darkness of the dust lanes inside the band (0 = none, 1 = black)
+const NEBULA_VIOLET := Color(0.085, 0.022, 0.20)
+const NEBULA_MAGENTA := Color(0.21, 0.018, 0.12)
+const NEBULA_TEAL := Color(0.0, 0.12, 0.15)
+const NEBULA_GOLD := Color(0.34, 0.18, 0.06) # the glowing core of the band
+
+# --- Planet / galaxy (baked once at startup) ---
+const PLANET_COLOR_A := Color(0.035, 0.085, 0.14) # the planet's two alternating band colours
+const PLANET_COLOR_B := Color(0.17, 0.09, 0.30)
+const PLANET_ATMOSPHERE := Color(0.06, 0.32, 0.42) # glow around the planet's sunlit edge
+const GALAXY_SIZE := 0.1
+const GALAXY_BRIGHTNESS := 1.0
+
+# --- Stars (live, every frame) ---
+const STAR_BRIGHTNESS := 1.0
+const STAR_DENSITY := 1.0 # more or fewer stars (about 0.3–2.0)
+const STAR_SIZE := 0.0008 # radians; about one pixel on Quest 3 / 1080p
+const STAR_TWINKLE := 0.28 # 0 = steady, 0.5 = strong twinkle
+const STAR_TWINKLE_SPEED := 1.0
+const SUN_STAR_BRIGHTNESS := 1.0 # the big bright ether star and its light rays
+const SHOOTING_STAR_INTERVAL := 11.0 # seconds between shooting stars (on average one per interval)
+const SHOOTING_STAR_BRIGHTNESS := 1.0
+const PANORAMA_WIDTH := 4096 # baked backdrop resolution on desktop (height is half)
+const PANORAMA_WIDTH_LOW_END := 2048 # ...on Quest/Android and web
+# ============================================================================================================
 
 var sky: Sky
 var sky_material: ShaderMaterial
@@ -450,7 +526,7 @@ var _bake_viewport: SubViewport
 func _init() -> void:
 	name = "SpaceSky"
 	var low_end := OS.has_feature("mobile") or OS.has_feature("web")
-	var width := 2048 if low_end else 4096
+	var width := PANORAMA_WIDTH_LOW_END if low_end else PANORAMA_WIDTH
 	var params := {
 		"sun_dir": SUN_DIRECTION.normalized(),
 		"band_normal": BAND_NORMAL.normalized(),
@@ -475,6 +551,27 @@ func _init() -> void:
 	bake_mat.set_shader_parameter("planet_axis", PLANET_AXIS.normalized())
 	bake_mat.set_shader_parameter("galaxy_dir", GALAXY_DIRECTION.normalized())
 	bake_mat.set_shader_parameter("tex_size", Vector2(_bake_viewport.size))
+	var bake_settings := {
+		"nebula_amount": NEBULA_AMOUNT,
+		"nebula_scale": NEBULA_SCALE,
+		"nebula_warp": NEBULA_WARP,
+		"band_width": NEBULA_BAND_WIDTH,
+		"dust_lanes": NEBULA_DUST,
+		"nebula_violet": _rgb(NEBULA_VIOLET),
+		"nebula_magenta": _rgb(NEBULA_MAGENTA),
+		"nebula_teal": _rgb(NEBULA_TEAL),
+		"nebula_gold": _rgb(NEBULA_GOLD),
+		"show_planet": SHOW_PLANET,
+		"planet_color_a": _rgb(PLANET_COLOR_A),
+		"planet_color_b": _rgb(PLANET_COLOR_B),
+		"planet_atmosphere": _rgb(PLANET_ATMOSPHERE),
+		"show_moon": SHOW_MOON,
+		"show_galaxy": SHOW_GALAXY,
+		"galaxy_size": GALAXY_SIZE,
+		"galaxy_brightness": GALAXY_BRIGHTNESS,
+	}
+	for key in bake_settings:
+		bake_mat.set_shader_parameter(key, bake_settings[key])
 	var rect := ColorRect.new()
 	rect.material = bake_mat
 	rect.size = Vector2(_bake_viewport.size)
@@ -489,6 +586,25 @@ func _init() -> void:
 		sky_material.set_shader_parameter(key, params[key])
 	sky_material.set_shader_parameter("panorama", _bake_viewport.get_texture())
 	sky_material.set_shader_parameter("output_srgb", RenderingServer.get_current_rendering_method() == "gl_compatibility")
+	var sky_settings := {
+		"nebula_energy": NEBULA_BRIGHTNESS,
+		"star_energy": STAR_BRIGHTNESS,
+		"star_density": STAR_DENSITY,
+		"star_size": STAR_SIZE,
+		"twinkle_amount": STAR_TWINKLE,
+		"twinkle_speed": STAR_TWINKLE_SPEED,
+		"sun_star_energy": SUN_STAR_BRIGHTNESS,
+		"meteors": SHOOTING_STARS,
+		"meteor_interval": SHOOTING_STAR_INTERVAL,
+		"meteor_energy": SHOOTING_STAR_BRIGHTNESS,
+	}
+	for key in sky_settings:
+		sky_material.set_shader_parameter(key, sky_settings[key])
+	# Hidden bodies must not block the stars behind them (a negative radius never covers anything).
+	if not SHOW_PLANET:
+		sky_material.set_shader_parameter("planet_radius", -1.0)
+	if not SHOW_MOON:
+		sky_material.set_shader_parameter("moon_radius", -1.0)
 
 	sky = Sky.new()
 	sky.sky_material = sky_material
@@ -500,3 +616,7 @@ func _init() -> void:
 func apply_to(env: Environment) -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
+
+
+static func _rgb(c: Color) -> Vector3:
+	return Vector3(c.r, c.g, c.b)
