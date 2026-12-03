@@ -122,6 +122,8 @@ var current_gun_index := 0
 var dungeon_depth := 1
 var gen_options := {"numObjectsToPlace": 225, "seed": null}
 var normal_maps_enabled := true
+var sky_enabled := false # Options > Sky; off by default
+var _space_sky: SpaceSky # created the first time the sky is turned on, so its panorama bake costs nothing when off
 
 # Player weapon view model
 var gun_mesh: MeshInstance3D = null
@@ -203,6 +205,8 @@ func _parse_cmdline() -> void:
 
 func _setup_scene() -> void:
 	environment = Environment.new()
+	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = Color8(0x08, 0x08, 0x0e)
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color8(0x7a, 0x82, 0xa8)
 	environment.ambient_light_energy = 0.9 / PI
@@ -215,13 +219,9 @@ func _setup_scene() -> void:
 	environment.fog_sun_scatter = 0.0
 	environment.fog_density = 1.0
 	environment.fog_sky_affect = 0.0
-	environment.fog_aerial_perspective = 0.85
 	environment.fog_depth_begin = 1200.0
 	environment.fog_depth_end = 3400.0
 	environment.fog_depth_curve = 1.0
-	var space_sky := SpaceSky.new()
-	add_child(space_sky)
-	space_sky.apply_to(environment)
 	var we := WorldEnvironment.new()
 	we.environment = environment
 	add_child(we)
@@ -436,7 +436,10 @@ func _init_game() -> void:
 			gamepad.set_sensitivity(float(saved_opts.controllerSens))
 		if saved_opts.get("showHud") is bool:
 			ui.set_hud_visible(saved_opts.showHud)
+		if saved_opts.get("sky") is bool:
+			sky_enabled = saved_opts.sky
 	set_normal_maps_enabled(normal_maps_enabled)
+	set_sky_enabled(sky_enabled)
 	ui.sync_options()
 
 	var saved_run = storage_get(SAVE_KEY)
@@ -640,9 +643,25 @@ func set_normal_maps_enabled(enabled: bool) -> void:
 	ui.set_toggle_info("normalmap", enabled)
 
 
+# Off: the original flat dark background. On: the SpaceSky backdrop, with distant fog tinted by it.
+func set_sky_enabled(enabled: bool) -> void:
+	sky_enabled = enabled
+	if enabled:
+		if _space_sky == null:
+			_space_sky = SpaceSky.new()
+			add_child(_space_sky)
+		_space_sky.apply_to(environment)
+		environment.fog_aerial_perspective = 0.85
+	else:
+		environment.background_mode = Environment.BG_COLOR
+		environment.sky = null
+		environment.fog_aerial_perspective = 0.0
+
+
 func saved_game_options() -> Dictionary:
 	return {
 		"normalMaps": normal_maps_enabled,
+		"sky": sky_enabled,
 		"music": audio.is_music_on(),
 		"controllerVibration": gamepad.vibration_enabled,
 		"controllerInvertY": gamepad.invert_y,

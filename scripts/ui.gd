@@ -97,6 +97,7 @@ var _gen_size: HSlider
 var _gen_size_val: Label
 var _gen_seed: LineEdit
 var _opt_normal: CheckButton
+var _opt_sky: CheckButton
 var _opt_music: CheckButton
 var _opt_vibration: CheckButton
 var _opt_invert: CheckButton
@@ -1183,6 +1184,7 @@ func _build_menu(root: Control) -> void:
 	opts.add_theme_constant_override("separation", 14)
 	opts.add_child(_view_header("Options"))
 	_opt_normal = _toggle("Normal Maps")
+	_opt_sky = _toggle("Sky")
 	_opt_hud = _toggle("Player HUD")
 	_opt_fullscreen = _toggle("Fullscreen")
 	_opt_music = _toggle("Music")
@@ -1197,7 +1199,7 @@ func _build_menu(root: Control) -> void:
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var right := left.duplicate() as VBoxContainer
 	var video := _section("Video")
-	for c in [_opt_normal, _opt_hud, _opt_fullscreen]:
+	for c in [_opt_normal, _opt_sky, _opt_hud, _opt_fullscreen]:
 		video.add_child(c)
 	var sound := _section("Audio")
 	sound.add_child(_opt_music)
@@ -1262,6 +1264,10 @@ func _build_menu(root: Control) -> void:
 	_opt_normal.toggled.connect(func(on: bool):
 		if not _syncing:
 			game.set_normal_maps_enabled(on)
+			game.save_game_options())
+	_opt_sky.toggled.connect(func(on: bool):
+		if not _syncing:
+			game.set_sky_enabled(on)
 			game.save_game_options())
 	_opt_music.toggled.connect(func(on: bool):
 		if _syncing or on == game.audio.is_music_on():
@@ -1365,6 +1371,7 @@ func sync_options() -> void:
 	_opt_god.set_pressed_no_signal(game.is_invincible)
 	_opt_fly.set_pressed_no_signal(game.fly_mode)
 	_opt_normal.button_pressed = game.normal_maps_enabled
+	_opt_sky.button_pressed = game.sky_enabled
 	_opt_music.button_pressed = game.audio.is_music_on()
 	_opt_vibration.button_pressed = game.gamepad.vibration_enabled
 	_opt_invert.button_pressed = game.gamepad.invert_y

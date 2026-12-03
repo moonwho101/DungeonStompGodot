@@ -36,6 +36,7 @@ func _run_tests() -> void:
 	await _webxr_ui_transition_test()
 	_webxr_input_test()
 	await _xr_locomotion_tests()
+	_sky_option_test()
 
 	TDSModel.clear_cache()
 	MD2Model.clear_cache()
@@ -45,6 +46,21 @@ func _run_tests() -> void:
 	print("=== %d passed, %d failed ===" % [_passes, _failures])
 	print("FAILED: %d" % _failures if _failures > 0 else "ALL TESTS PASSED")
 	quit(1 if _failures > 0 else 0)
+
+
+func _sky_option_test() -> void:
+	print("\n--- Sky option ---")
+	var game := Game.new()
+	game.environment = Environment.new()
+	game.environment.background_mode = Environment.BG_COLOR
+	check(not game.sky_enabled, "sky is off by default")
+	game.set_sky_enabled(true)
+	check(game.environment.background_mode == Environment.BG_SKY and game.environment.sky != null,
+		"turning the sky on shows the SpaceSky backdrop")
+	game.set_sky_enabled(false)
+	check(game.environment.background_mode == Environment.BG_COLOR and game.environment.sky == null
+		and game.environment.fog_aerial_perspective == 0.0, "turning the sky off restores the flat background and fog")
+	game.free()
 
 
 # ---------------------------------------------------------------------------
