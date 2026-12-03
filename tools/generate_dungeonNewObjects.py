@@ -346,6 +346,9 @@ def _generate_attempt(start_x, start_z, num_objects_to_place, strict=True,
     - strict: return None (without writing the map) if the dungeon fails quality checks
     """
 
+    weapon_threshold = 0.45
+    if weapon_progression:
+        weapon_threshold = 0.40 + 0.05 * max(1, min(dungeon_depth, len(WEAPON_PROGRESSION))) / len(WEAPON_PROGRESSION)
     print("Starting dungeon generation...")
     placed = []
     entities = []
@@ -758,6 +761,8 @@ def _generate_attempt(start_x, start_z, num_objects_to_place, strict=True,
                                                         'rot': d_rot, 'id': entity_id_idx, 'state': 0})
 
                                     elif r < 0.45:
+                                        if r >= weapon_threshold:
+                                            continue
                                         weapon_types = weapon_types_for_level(level, dungeon_depth, weapon_progression)
                                         weapon_type = random.choice(weapon_types)
                                         ent_type = weapon_type

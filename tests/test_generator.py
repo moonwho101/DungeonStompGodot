@@ -9,6 +9,34 @@ from tools import generate_dungeonNewObjects as generator
 
 
 class WeaponProgressionTests(unittest.TestCase):
+    def test_weapon_frequency_scales_with_unlocks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'tools').mkdir()
+            (root / 'bin').mkdir()
+            with patch.object(generator, '__file__', str(root / 'tools' / 'generator.py')), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                totals = {}
+                for depth in (1, 3, 9):
+                    totals[depth] = 0
+                    for seed in range(40):
+                        generator.generate(seed=seed, num_objects_to_place=150,
+                                           dungeon_depth=depth, weapon_progression=True)
+                        lines = (root / 'bin' / 'level1.map').read_text().splitlines()
+                        for line in lines:
+                            tokens = line.split()
+                            if len(tokens) >= 3 and tokens[0] == 'ROT_ANGLE' and tokens[2] in generator.WEAPON_PROGRESSION:
+                                totals[depth] += 1
+                self.assertGreater(totals[1] / totals[9], 0.04, totals)
+                self.assertLess(totals[1] / totals[9], 0.20, totals)
+                self.assertGreater(totals[3] / totals[9], 0.22, totals)
+                self.assertLess(totals[3] / totals[9], 0.45, totals)
+                generator.generate(seed=123, num_objects_to_place=150,
+                                   dungeon_depth=9, weapon_progression=True)
+                unlocked_map = (root / 'bin' / 'level1.map').read_text()
+                generator.generate(seed=123, num_objects_to_place=150)
+                self.assertEqual(unlocked_map, (root / 'bin' / 'level1.map').read_text())
+
     def test_unlocks_and_quality_tiers(self):
         order = (
             'FLAMESWORD', 'BASTARDSWORD', 'BATTLEAXE', 'ICESWORD', 'LIGHTNINGSWORD',

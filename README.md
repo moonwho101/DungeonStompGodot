@@ -56,6 +56,8 @@
 
 The generator's **Weapon Progression** option is off by default. Turn it on to unlock one additional weapon per dungeon depth, starting with the Flame Sword; all nine are available by depth 9. Weapons still follow the existing height-based quality tiers, falling back to the highest unlocked tier in deeper areas when necessary. The setting is saved with the run and applies to subsequent generated dungeons.
 
+Weapon-drop frequency also scales with the unlocked count: depth 1 gets 1/9 of the normal weapon drops, depth 2 gets 2/9, and depth 9 onward gets the normal rate. Filtered weapon rolls leave the slot empty instead of adding duplicate weapons or extra monsters.
+
 The Python generator also supports `--weapon-progression --dungeon-depth 3`; it writes to `bin/level1.map`.
 
 ---

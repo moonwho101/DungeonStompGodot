@@ -334,6 +334,9 @@ static func generate(options: Dictionary = {}) -> String:
 
 static func _generate_attempt(start_x: float, start_z: float, num_objects: int, rng: Rng, strict: bool,
 		dungeon_depth: int, weapon_progression: bool) -> String:
+	var weapon_threshold := 0.45
+	if weapon_progression:
+		weapon_threshold = 0.40 + 0.05 * clampi(dungeon_depth, 1, WEAPON_PROGRESSION.size()) / float(WEAPON_PROGRESSION.size())
 	var placed: Array = []
 	var entities: Array = []
 	var failed_exits: Array = []
@@ -562,6 +565,8 @@ static func _generate_attempt(start_x: float, start_z: float, num_objects: int, 
 										ent_type = scroll_type
 										entities.append({"type": scroll_type, "name": "-1", "x": wx_item, "y": Oy + 40.0, "z": wz_item, "rot": d_rot, "id": entity_id_idx, "state": 0})
 									elif r < 0.45:
+										if r >= weapon_threshold:
+											continue
 										ent_type = rng.choice(weapon_types_for_level(level, dungeon_depth, weapon_progression))
 										entities.append({"type": ent_type, "name": "-1", "x": wx_item, "y": Oy + 80.0, "z": wz_item, "rot": d_rot, "id": entity_id_idx, "state": 0})
 									else:

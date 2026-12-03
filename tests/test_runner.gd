@@ -356,6 +356,25 @@ func _generator_unit_tests() -> void:
 					valid_weapons = false
 		check(weapon_count > 0 and valid_weapons, "generated depth %d respects unlocks and height tiers" % dungeon_depth)
 
+	var drop_totals := {1: 0, 3: 0, 9: 0}
+	for depth: int in drop_totals:
+		for seed_index in 40:
+			var parsed := Parsers.LevelMapParser.new()
+			parsed.parse_text(DungeonGenerator.generate({"numObjectsToPlace": 150,
+				"seed": "weapon-rate-%d" % seed_index, "dungeonDepth": depth, "weaponProgression": true}))
+			for inst: Parsers.MapInstance in parsed.instances:
+				if inst.model_name in ordered:
+					drop_totals[depth] += 1
+	var depth_one_ratio := float(drop_totals[1]) / float(drop_totals[9])
+	var depth_three_ratio := float(drop_totals[3]) / float(drop_totals[9])
+	check(depth_one_ratio > 0.04 and depth_one_ratio < 0.20,
+		"depth 1 weapon frequency is about 1/9 of normal (%d vs %d)" % [drop_totals[1], drop_totals[9]])
+	check(depth_three_ratio > 0.22 and depth_three_ratio < 0.45,
+		"depth 3 weapon frequency is about 3/9 of normal (%d vs %d)" % [drop_totals[3], drop_totals[9]])
+	check(DungeonGenerator.generate({"numObjectsToPlace": 150, "seed": "test-seed",
+		"dungeonDepth": 9, "weaponProgression": true}) == a,
+		"fully unlocked progression preserves normal drop frequency and seeded output")
+
 	var game := Game.new()
 	check(not game.gen_options.weaponProgression, "weapon progression is off by default")
 	game.set_generation_options({"weaponProgression": true})
