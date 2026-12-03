@@ -308,10 +308,23 @@ static func weapon_types_for_level(level: int, dungeon_depth: int, progression: 
 	var tier := clampi(level, 0, WEAPON_TIERS.size() - 1)
 	if not progression:
 		return WEAPON_TIERS[tier]
-	var unlocked := WEAPON_PROGRESSION.slice(0, clampi(dungeon_depth, 1, WEAPON_PROGRESSION.size()))
+	var unlocked := WEAPON_PROGRESSION.slice(0, clampi(dungeon_depth + 1, 2, WEAPON_PROGRESSION.size()))
 	while tier > 0 and not WEAPON_TIERS[tier].any(func(weapon): return weapon in unlocked):
 		tier -= 1
 	return WEAPON_TIERS[tier].filter(func(weapon): return weapon in unlocked)
+
+
+static func choose_progression_weapon(level: int, dungeon_depth: int, previous_weapon: String, rng: Rng) -> String:
+	var tier := clampi(level, 0, WEAPON_TIERS.size() - 1)
+	if tier < WEAPON_TIERS.size() - 1 and rng.next() < 0.10:
+		tier += 1
+	var candidates := weapon_types_for_level(tier, dungeon_depth, true)
+	var weighted: Array = []
+	for weapon: String in candidates:
+		weighted.append(weapon)
+		if weapon != previous_weapon:
+			weighted.append(weapon)
+	return rng.choice(weighted)
 
 
 # Regenerates until the dungeon is "good": at least half the requested tiles
@@ -336,7 +349,8 @@ static func _generate_attempt(start_x: float, start_z: float, num_objects: int, 
 		dungeon_depth: int, weapon_progression: bool) -> String:
 	var weapon_threshold := 0.45
 	if weapon_progression:
-		weapon_threshold = 0.40 + 0.05 * clampi(dungeon_depth, 1, WEAPON_PROGRESSION.size()) / float(WEAPON_PROGRESSION.size())
+		weapon_threshold = 0.40 + 0.05 * clampi(dungeon_depth + 1, 2, WEAPON_PROGRESSION.size()) / float(WEAPON_PROGRESSION.size())
+	var previous_weapon := ""
 	var placed: Array = []
 	var entities: Array = []
 	var failed_exits: Array = []
@@ -567,7 +581,11 @@ static func _generate_attempt(start_x: float, start_z: float, num_objects: int, 
 									elif r < 0.45:
 										if r >= weapon_threshold:
 											continue
-										ent_type = rng.choice(weapon_types_for_level(level, dungeon_depth, weapon_progression))
+										if weapon_progression:
+											ent_type = choose_progression_weapon(level, dungeon_depth, previous_weapon, rng)
+											previous_weapon = ent_type
+										else:
+											ent_type = rng.choice(weapon_types_for_level(level, dungeon_depth, false))
 										entities.append({"type": ent_type, "name": "-1", "x": wx_item, "y": Oy + 80.0, "z": wz_item, "rot": d_rot, "id": entity_id_idx, "state": 0})
 									else:
 										var possible_mobs: Array

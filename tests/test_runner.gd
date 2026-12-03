@@ -326,22 +326,22 @@ func _generator_unit_tests() -> void:
 				if weapon not in unlocked:
 					unlocked.append(weapon)
 		unlocked.sort()
-		var expected := ordered.slice(0, mini(depth, ordered.size()))
+		var expected := ordered.slice(0, mini(depth + 1, ordered.size()))
 		expected.sort()
-		check(unlocked == expected, "weapon progression unlocks exactly one weapon per depth (%d)" % depth)
-	check(DungeonGenerator.weapon_types_for_level(2, 1, true) == ["FLAMESWORD"],
+		check(unlocked == expected, "weapon progression starts with two weapons and adds one per depth (%d)" % depth)
+	check(DungeonGenerator.weapon_types_for_level(2, 1, true) == ["BASTARDSWORD", "FLAMESWORD"],
 		"locked deeper tiers fall back to an unlocked tier")
-	check(DungeonGenerator.weapon_types_for_level(2, 4, true) == ["ICESWORD"],
+	check(DungeonGenerator.weapon_types_for_level(2, 3, true) == ["ICESWORD"],
 		"deeper areas use the highest available quality tier")
-	check(DungeonGenerator.weapon_types_for_level(2, 7, true) == ["SPIKEDFLAIL"],
-		"depth 7 unlocks the spiked flail before the split sword")
+	check(DungeonGenerator.weapon_types_for_level(2, 6, true) == ["SPIKEDFLAIL"],
+		"depth 6 unlocks the spiked flail before the split sword")
 	check(DungeonGenerator.weapon_types_for_level(2, 20, false) == ["SPLITSWORD", "SPIKEDFLAIL", "SUPERFLAMESWORD"],
 		"disabled progression preserves the original weapon tier")
 	var unchanged := DungeonGenerator.generate({"numObjectsToPlace": 150, "seed": "test-seed",
 		"dungeonDepth": 8, "weaponProgression": false})
 	check(a == unchanged, "disabled progression preserves seeded map output")
 
-	for dungeon_depth in [1, 4, 7, 9]:
+	for dungeon_depth in [1, 3, 6, 8]:
 		var map := DungeonGenerator.generate({"numObjectsToPlace": 150, "seed": "test-seed",
 			"dungeonDepth": dungeon_depth, "weaponProgression": true})
 		var parsed := Parsers.LevelMapParser.new()
@@ -352,11 +352,39 @@ func _generator_unit_tests() -> void:
 			if inst.model_name in ordered:
 				weapon_count += 1
 				var level := mini(3, int(floor(maxf(0.0, 108.0 - inst.y) / 280.0)))
-				if inst.model_name not in DungeonGenerator.weapon_types_for_level(level, dungeon_depth, true):
+				var eligible := DungeonGenerator.weapon_types_for_level(level, dungeon_depth, true).duplicate()
+				eligible.append_array(DungeonGenerator.weapon_types_for_level(mini(level + 1, 2), dungeon_depth, true))
+				if inst.model_name not in eligible:
 					valid_weapons = false
 		check(weapon_count > 0 and valid_weapons, "generated depth %d respects unlocks and height tiers" % dungeon_depth)
 
-	var drop_totals := {1: 0, 3: 0, 9: 0}
+	for tier in 3:
+		var weapon_rng := DungeonGenerator.Rng.new("weapon-selection-%d" % tier)
+		var previous: String = DungeonGenerator.WEAPON_TIERS[tier][0]
+		var repeats := 0
+		var upgrades := 0
+		var valid_tiers := true
+		for _sample in 10000:
+			var weapon := DungeonGenerator.choose_progression_weapon(tier, 8, previous, weapon_rng)
+			if weapon == previous:
+				repeats += 1
+			if tier < 2 and weapon in DungeonGenerator.WEAPON_TIERS[tier + 1]:
+				upgrades += 1
+			elif weapon not in DungeonGenerator.WEAPON_TIERS[tier]:
+				valid_tiers = false
+		check(valid_tiers and (upgrades > 850 and upgrades < 1150 if tier < 2 else upgrades == 0),
+			"tier %d upgrades exactly one tier about 10%% of the time (top tier stays put)" % (tier + 1))
+		var expected_repeats := 2000 if tier == 2 else 1800
+		check(absi(repeats - expected_repeats) < 200,
+			"tier %d halves the previous weapon's weight without excluding it" % (tier + 1))
+	var fallback_rng := DungeonGenerator.Rng.new("weapon-fallback")
+	var fallback_valid := true
+	for _sample in 100:
+		if DungeonGenerator.choose_progression_weapon(1, 3, "ICESWORD", fallback_rng) != "ICESWORD":
+			fallback_valid = false
+	check(fallback_valid, "excitement cannot bypass locks and single-candidate pools may repeat")
+
+	var drop_totals := {1: 0, 3: 0, 8: 0}
 	for depth: int in drop_totals:
 		for seed_index in 40:
 			var parsed := Parsers.LevelMapParser.new()
@@ -365,15 +393,16 @@ func _generator_unit_tests() -> void:
 			for inst: Parsers.MapInstance in parsed.instances:
 				if inst.model_name in ordered:
 					drop_totals[depth] += 1
-	var depth_one_ratio := float(drop_totals[1]) / float(drop_totals[9])
-	var depth_three_ratio := float(drop_totals[3]) / float(drop_totals[9])
-	check(depth_one_ratio > 0.04 and depth_one_ratio < 0.20,
-		"depth 1 weapon frequency is about 1/9 of normal (%d vs %d)" % [drop_totals[1], drop_totals[9]])
-	check(depth_three_ratio > 0.22 and depth_three_ratio < 0.45,
-		"depth 3 weapon frequency is about 3/9 of normal (%d vs %d)" % [drop_totals[3], drop_totals[9]])
+	var depth_one_ratio := float(drop_totals[1]) / float(drop_totals[8])
+	var depth_three_ratio := float(drop_totals[3]) / float(drop_totals[8])
+	check(depth_one_ratio > 0.14 and depth_one_ratio < 0.31,
+		"depth 1 weapon frequency is about 2/9 of normal (%d vs %d)" % [drop_totals[1], drop_totals[8]])
+	check(depth_three_ratio > 0.33 and depth_three_ratio < 0.56,
+		"depth 3 weapon frequency is about 4/9 of normal (%d vs %d)" % [drop_totals[3], drop_totals[8]])
 	check(DungeonGenerator.generate({"numObjectsToPlace": 150, "seed": "test-seed",
-		"dungeonDepth": 9, "weaponProgression": true}) == a,
-		"fully unlocked progression preserves normal drop frequency and seeded output")
+		"dungeonDepth": 8, "weaponProgression": true}) == DungeonGenerator.generate({
+		"numObjectsToPlace": 150, "seed": "test-seed", "dungeonDepth": 9, "weaponProgression": true}),
+		"progression is deterministic and plateaus at depth 8")
 
 	var game := Game.new()
 	check(not game.gen_options.weaponProgression, "weapon progression is off by default")

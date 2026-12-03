@@ -54,9 +54,24 @@
 2. **Fight and loot.** Use an axe or sword up close, and switch to Magic Missile, Fireball, or Lightning at range. Watch how enemies react. Drink potions, eat cheese, and hunt for the mushroom that fully restores your health.
 3. **Find the portal.** The blue arrow on the radar minimap points to the exit. When it becomes a pulsing target, you're close. Step through to descend, where the monsters get meaner.
 
-The generator's **Weapon Progression** option is off by default. Turn it on to unlock one additional weapon per dungeon depth, starting with the Flame Sword; all nine are available by depth 9. Weapons still follow the existing height-based quality tiers, falling back to the highest unlocked tier in deeper areas when necessary. The setting is saved with the run and applies to subsequent generated dungeons.
+The generator's **Weapon Progression** option is off by default. The setting is saved with the run and applies to subsequent generated dungeons.
 
-Weapon-drop frequency also scales with the unlocked count: depth 1 gets 1/9 of the normal weapon drops, depth 2 gets 2/9, and depth 9 onward gets the normal rate. Filtered weapon rolls leave the slot empty instead of adding duplicate weapons or extra monsters.
+| Dungeon depth | Newly unlocked weapons | Weapon chance per eligible placement |
+|---|---|---|
+| 1 | Flame Sword, Bastard Sword | 1.11% |
+| 2 | Battle Axe | 1.67% |
+| 3 | Ice Sword | 2.22% |
+| 4 | Lightning Sword | 2.78% |
+| 5 | Morning Star | 3.33% |
+| 6 | Spiked Flail | 3.89% |
+| 7 | Split Sword | 4.44% |
+| 8+ | Super Flame Sword | 5.00% |
+
+Previously unlocked weapons remain available. Room floors less than 280 units below the entrance use Tier 1 (Flame Sword, Bastard Sword, Battle Axe); 280-559 use Tier 2 (Ice Sword, Lightning Sword, Morning Star); 560+ use Tier 3 (Spiked Flail, Split Sword, Super Flame Sword).
+
+Each successful weapon drop has a 10% chance to select the next higher tier instead (Tier 3 stays Tier 3). Locked weapons are then removed; an empty pool falls back one tier at a time until an unlocked weapon is found. The excitement roll never bypasses dungeon-depth unlocks. Within the final pool, the last weapon placed in this generated dungeon has half the selection weight of each alternative; a single-candidate pool can still repeat.
+
+Weapon-drop frequency is `5% * unlocked_count / 9`, capped at 5%. Filtered weapon rolls leave the slot empty instead of adding extra loot or monsters. With progression off, the original 5% drop rate, tier pools, and seeded generation behavior are unchanged.
 
 The Python generator also supports `--weapon-progression --dungeon-depth 3`; it writes to `bin/level1.map`.
 

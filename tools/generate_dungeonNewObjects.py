@@ -314,10 +314,20 @@ def weapon_types_for_level(level, dungeon_depth, progression):
     tier = max(0, min(level, len(WEAPON_TIERS) - 1))
     if not progression:
         return WEAPON_TIERS[tier]
-    unlocked = WEAPON_PROGRESSION[:max(1, min(dungeon_depth, len(WEAPON_PROGRESSION)))]
+    unlocked = WEAPON_PROGRESSION[:max(2, min(dungeon_depth + 1, len(WEAPON_PROGRESSION)))]
     while tier > 0 and not any(weapon in unlocked for weapon in WEAPON_TIERS[tier]):
         tier -= 1
     return tuple(weapon for weapon in WEAPON_TIERS[tier] if weapon in unlocked)
+
+
+def choose_progression_weapon(level, dungeon_depth, previous_weapon):
+    tier = max(0, min(level, len(WEAPON_TIERS) - 1))
+    if tier < len(WEAPON_TIERS) - 1 and random.random() < 0.10:
+        tier += 1
+    candidates = weapon_types_for_level(tier, dungeon_depth, True)
+    weighted = [weapon for weapon in candidates
+                for _ in range(1 if weapon == previous_weapon else 2)]
+    return random.choice(weighted)
 
 
 def generate(start_x=5200, start_z=2600, seed=None, num_objects_to_place=225,
@@ -348,7 +358,8 @@ def _generate_attempt(start_x, start_z, num_objects_to_place, strict=True,
 
     weapon_threshold = 0.45
     if weapon_progression:
-        weapon_threshold = 0.40 + 0.05 * max(1, min(dungeon_depth, len(WEAPON_PROGRESSION))) / len(WEAPON_PROGRESSION)
+        weapon_threshold = 0.40 + 0.05 * max(2, min(dungeon_depth + 1, len(WEAPON_PROGRESSION))) / len(WEAPON_PROGRESSION)
+    previous_weapon = ''
     print("Starting dungeon generation...")
     placed = []
     entities = []
@@ -763,8 +774,11 @@ def _generate_attempt(start_x, start_z, num_objects_to_place, strict=True,
                                     elif r < 0.45:
                                         if r >= weapon_threshold:
                                             continue
-                                        weapon_types = weapon_types_for_level(level, dungeon_depth, weapon_progression)
-                                        weapon_type = random.choice(weapon_types)
+                                        if weapon_progression:
+                                            weapon_type = choose_progression_weapon(level, dungeon_depth, previous_weapon)
+                                            previous_weapon = weapon_type
+                                        else:
+                                            weapon_type = random.choice(weapon_types_for_level(level, dungeon_depth, False))
                                         ent_type = weapon_type
                                         entities.append({'type': weapon_type, 'name': '-1',
                                                         'x': wx_item, 'y': Oy+80.0, 'z': wz_item,
@@ -1057,7 +1071,7 @@ if __name__ == '__main__':
     parser.add_argument("--z", type=int, default=2600)
     parser.add_argument("--count", type=int, default=225)
     parser.add_argument("--weapon-progression", action="store_true",
-                        help="Unlock one new weapon per dungeon depth")
+                        help="Start with two weapons, then unlock one per dungeon depth (all at depth 8)")
     parser.add_argument("--dungeon-depth", type=int, default=1,
                         help="Dungeon depth for weapon progression (default: 1)")
     args = parser.parse_args()

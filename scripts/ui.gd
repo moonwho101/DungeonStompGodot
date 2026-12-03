@@ -1167,7 +1167,7 @@ func _build_menu(root: Control) -> void:
 	seed_panel.add_child(seed_box)
 	layout.add_child(seed_panel)
 	_gen_weapon_progression = _toggle("Weapon Progression")
-	_gen_weapon_progression.tooltip_text = "Unlock one new weapon per dungeon depth."
+	_gen_weapon_progression.tooltip_text = "Start with two weapons; unlock one per depth. Rare finds can come from the next tier."
 	layout.add_child(_gen_weapon_progression)
 	gen.add_child(layout)
 	var gen_buttons := HBoxContainer.new()
