@@ -404,8 +404,12 @@ func storage_set(key: String, value: Variant) -> void:
 
 static func _write_storage(key: String, value: Variant) -> void:
 	var f := FileAccess.open(_storage_path(key), FileAccess.WRITE)
-	if f != null:
-		f.store_string(JSON.stringify(value))
+	if f == null:
+		push_error("Could not save %s: %s" % [key, error_string(FileAccess.get_open_error())])
+		return
+	f.store_string(JSON.stringify(value))
+	if f.get_error() != OK:
+		push_error("Could not save %s: %s" % [key, error_string(f.get_error())])
 
 
 func _finish_background_save() -> void:
@@ -421,8 +425,6 @@ func _init_game() -> void:
 	await get_tree().process_frame
 
 	var saved_gen = storage_get(GEN_OPTS_KEY)
-	if saved_gen is Dictionary:
-		set_generation_options(saved_gen)
 	var saved_opts = storage_get(GAME_OPTS_KEY)
 	if saved_opts is Dictionary:
 		if saved_opts.get("normalMaps") is bool:
@@ -445,15 +447,13 @@ func _init_game() -> void:
 
 	var saved_run = storage_get(SAVE_KEY)
 	var has_save: bool = saved_run is Dictionary and int(saved_run.get("version", 0)) == 1 and _test_level_path == ""
+	restore_generation_options(saved_gen, saved_run if has_save else null)
 	if has_save:
 		ui.set_resume_enabled(true)
 		ui.set_prompt("Saved run at Depth %d (Hero LVL %d). Loading..." % [int(saved_run.get("depth", 1)),
 			int(saved_run.get("playerStats", {}).get("level", 1))])
 		if saved_run.get("depth") is float:
 			set_dungeon_depth(int(saved_run.depth))
-		if saved_run.get("dungeonGenerationOptions") is Dictionary:
-			gen_options.weaponProgression = false
-			set_generation_options(saved_run.dungeonGenerationOptions)
 	else:
 		ui.set_resume_enabled(false)
 		ui.set_prompt("Loading dungeon...")
@@ -613,8 +613,7 @@ func new_game() -> void:
 func generate_from_menu(size: int, seed_text: String, weapon_progression: bool) -> void:
 	var options := {"numObjectsToPlace": size, "seed": seed_text if seed_text != "" else null,
 		"weaponProgression": weapon_progression}
-	set_generation_options(options)
-	storage_set(GEN_OPTS_KEY, options)
+	save_generation_options(options)
 	ui.set_status("Generating dungeon (Depth %d)..." % dungeon_depth)
 	await get_tree().process_frame
 	generate_and_load_new_level(false, options)
@@ -624,6 +623,18 @@ func generate_from_menu(size: int, seed_text: String, weapon_progression: bool) 
 	ui.set_status("")
 	ui.show_menu_view("main")
 	start_game_session()
+
+
+func restore_generation_options(saved_options: Variant, saved_run: Variant) -> void:
+	if saved_options is Dictionary:
+		set_generation_options(saved_options)
+	elif saved_run is Dictionary and saved_run.get("dungeonGenerationOptions") is Dictionary:
+		set_generation_options(saved_run.dungeonGenerationOptions)
+
+
+func save_generation_options(opts: Dictionary) -> void:
+	set_generation_options(opts)
+	storage_set(GEN_OPTS_KEY, gen_options.duplicate())
 
 
 func set_generation_options(opts: Dictionary) -> void:

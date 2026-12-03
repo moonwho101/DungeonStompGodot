@@ -24,6 +24,7 @@ func _run_tests() -> void:
 	_parsers_unit_tests()
 	_collision_unit_tests()
 	_generator_unit_tests()
+	_generator_settings_tests()
 	_weapon_pickup_tests()
 	_monster_config_tests()
 	_asset_load_tests()
@@ -413,6 +414,63 @@ func _generator_unit_tests() -> void:
 	game.set_generation_options({"weaponProgression": false})
 	check(not game.gen_options.weaponProgression, "weapon progression can be switched off")
 	game.free()
+
+
+class GeneratorSettingsTestGame:
+	extends Game
+	var saved_options: Dictionary = {}
+
+	func storage_set(key: String, value: Variant) -> void:
+		if key == GEN_OPTS_KEY:
+			saved_options = value.duplicate()
+
+
+class GeneratorSettingsTestUI:
+	extends GameUI
+
+	func _click_sound() -> void:
+		pass
+
+
+func _generator_settings_tests() -> void:
+	print("\n--- Generator settings ---")
+	var game := GeneratorSettingsTestGame.new()
+	var ui := GeneratorSettingsTestUI.new()
+	ui.game = game
+	root.add_child(ui)
+	ui._on_open_generator()
+	ui._gen_size.value = 150
+	ui._gen_seed.text = "settings test"
+	ui._gen_seed.text_changed.emit(ui._gen_seed.text)
+	ui._gen_weapon_progression.button_pressed = true
+	ui._on_back()
+	var saved := game.saved_options.duplicate()
+	check(saved == {"numObjectsToPlace": 150, "seed": "settings test", "weaponProgression": true}
+		and game.gen_options == saved, "editing and backing out saves all generator settings")
+	ui._on_open_generator()
+	check(ui._gen_size.value == 150 and ui._gen_seed.text == "settings test"
+		and ui._gen_weapon_progression.button_pressed and game.saved_options == saved,
+		"reopening the generator restores settings without overwriting them")
+	var restored := Game.new()
+	var old_run := {"dungeonGenerationOptions": {"numObjectsToPlace": 225, "seed": "old",
+		"weaponProgression": false}}
+	restored.restore_generation_options(saved, old_run)
+	check(restored.gen_options == saved, "saved settings take precedence over an older run")
+	var legacy := Game.new()
+	legacy.restore_generation_options(null, old_run)
+	check(legacy.gen_options == old_run.dungeonGenerationOptions, "older runs restore settings when no preferences exist")
+	if Game.custom_map_text() == "":
+		var expected := saved.duplicate()
+		expected["dungeonDepth"] = restored.dungeon_depth
+		check(restored._new_level_map_text(restored.gen_options) == DungeonGenerator.generate(expected),
+			"new levels use the restored size, seed and weapon progression")
+	ui._gen_seed.text = ""
+	ui._gen_seed.text_changed.emit("")
+	check(game.saved_options.seed == null, "clearing the seed saves random generation")
+	ui.free()
+	game.free()
+	restored.free()
+	legacy.free()
 
 
 class PickupTestGame:

@@ -1144,7 +1144,10 @@ func _build_menu(root: Control) -> void:
 	_gen_size_val = size_row[1]
 	_gen_size = _slider(150, 600, 25)
 	_gen_size.value = 225
-	_gen_size.value_changed.connect(func(v: float): _gen_size_val.text = str(int(v)))
+	_gen_size.value_changed.connect(func(v: float):
+		_gen_size_val.text = str(int(v))
+		if not _syncing:
+			game.save_generation_options({"numObjectsToPlace": int(v)}))
 	layout.add_child(_slider_block(size_row, _gen_size))
 	var seed_box := VBoxContainer.new()
 	seed_box.add_theme_constant_override("separation", 6)
@@ -1161,6 +1164,9 @@ func _build_menu(root: Control) -> void:
 	_gen_seed.add_theme_color_override("caret_color", GOLD)
 	_gen_seed.add_theme_stylebox_override("normal", _style(Color(0, 0, 0, 0.35), Color(1, 1, 1, 0.15), 1, 6, 12, 9))
 	_gen_seed.add_theme_stylebox_override("focus", _focus_ring(6))
+	_gen_seed.text_changed.connect(func(text: String):
+		if not _syncing:
+			game.save_generation_options({"seed": text.strip_edges()}))
 	seed_box.add_child(_gen_seed)
 	var seed_panel := PanelContainer.new()
 	seed_panel.add_theme_stylebox_override("panel", _style(Color(1, 1, 1, 0.035), Color(1, 1, 1, 0.07), 1, 8, 14, 10))
@@ -1168,6 +1174,9 @@ func _build_menu(root: Control) -> void:
 	layout.add_child(seed_panel)
 	_gen_weapon_progression = _toggle("Weapon Progression")
 	_gen_weapon_progression.tooltip_text = "Start with two weapons; unlock one per depth. Rare finds can come from the next tier."
+	_gen_weapon_progression.toggled.connect(func(on: bool):
+		if not _syncing:
+			game.save_generation_options({"weaponProgression": on}))
 	layout.add_child(_gen_weapon_progression)
 	gen.add_child(layout)
 	var gen_buttons := HBoxContainer.new()
@@ -1331,10 +1340,13 @@ func click_resume() -> void:
 func _on_open_generator() -> void:
 	_click_sound()
 	show_menu_view("generator")
+	_syncing = true
 	_gen_size.value = int(game.gen_options.get("numObjectsToPlace", 225))
+	_gen_size_val.text = str(int(_gen_size.value))
 	var s = game.gen_options.get("seed")
 	_gen_seed.text = "" if s == null else str(s)
 	_gen_weapon_progression.button_pressed = game.gen_options.get("weaponProgression", false)
+	_syncing = false
 
 
 func _on_open_options() -> void:

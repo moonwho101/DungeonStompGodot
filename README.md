@@ -54,7 +54,7 @@
 2. **Fight and loot.** Use an axe or sword up close, and switch to Magic Missile, Fireball, or Lightning at range. Watch how enemies react. Drink potions, eat cheese, and hunt for the mushroom that fully restores your health.
 3. **Find the portal.** The blue arrow on the radar minimap points to the exit. When it becomes a pulsing target, you're close. Step through to descend, where the monsters get meaner.
 
-The generator's **Weapon Progression** option is off by default. The setting is saved with the run and applies to subsequent generated dungeons.
+Generator settings are saved as you change them, even if you don't press **Generate Dungeon**. They apply to new games and subsequent generated levels; a custom `bin/level99.map`, if present, still overrides normal generation. **Weapon Progression** is off by default.
 
 | Dungeon depth | Newly unlocked weapons | Weapon chance per eligible placement |
 |---|---|---|
