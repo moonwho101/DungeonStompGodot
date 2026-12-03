@@ -339,7 +339,7 @@ func _generator_unit_tests() -> void:
 	check(DungeonGenerator.weapon_types_for_level(2, 20, false) == ["SPLITSWORD", "SPIKEDFLAIL", "SUPERFLAMESWORD"],
 		"disabled progression preserves the original weapon tier")
 	var unchanged := DungeonGenerator.generate({"numObjectsToPlace": 150, "seed": "test-seed",
-		"dungeonDepth": 8, "weaponProgression": false, "ownedWeapons": ordered})
+		"dungeonDepth": 8, "weaponProgression": false})
 	check(a == unchanged, "disabled progression preserves seeded map output")
 
 	for dungeon_depth in [1, 3, 6, 8]:
@@ -384,22 +384,6 @@ func _generator_unit_tests() -> void:
 		if DungeonGenerator.choose_progression_weapon(1, 3, "ICESWORD", fallback_rng) != "ICESWORD":
 			fallback_valid = false
 	check(fallback_valid, "excitement cannot bypass locks and single-candidate pools may repeat")
-
-	var owned := ["SPIKEDFLAIL", "SPLITSWORD"]
-	for previous in ["", "SUPERFLAMESWORD"]:
-		var counts := {"SPIKEDFLAIL": 0, "SPLITSWORD": 0, "SUPERFLAMESWORD": 0}
-		var ownership_rng := DungeonGenerator.Rng.new("ownership-" + previous)
-		for _sample in 12000:
-			var weapon := DungeonGenerator.choose_progression_weapon(2, 8, previous, ownership_rng, owned)
-			counts[weapon] += 1
-		var expected_new := 6000 if previous == "" else 4000
-		var expected_owned := 3000 if previous == "" else 4000
-		check(absi(int(counts.SUPERFLAMESWORD) - expected_new) < 250
-			and absi(int(counts.SPIKEDFLAIL) - expected_owned) < 250
-			and absi(int(counts.SPLITSWORD) - expected_owned) < 250,
-			"unowned weapons have double weight and combine with repeat penalty (previous: %s)" % previous)
-	check(DungeonGenerator.choose_progression_weapon(1, 3, "ICESWORD", fallback_rng, ["ICESWORD"]) == "ICESWORD",
-		"an owned single-candidate weapon remains eligible")
 
 	var drop_totals := {1: 0, 3: 0, 8: 0}
 	for depth: int in drop_totals:

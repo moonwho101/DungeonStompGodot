@@ -938,10 +938,7 @@ func _build_game_world(override_map_text: String) -> void:
 		elif saved_map is String and saved_map != "":
 			map_text = saved_map
 		elif saved_run is Dictionary:
-			var generation_opts := gen_options.duplicate()
-			if saved_run.get("unlockedWeapons") is Array:
-				generation_opts["ownedWeapons"] = saved_run.unlockedWeapons.duplicate()
-			map_text = _new_level_map_text(generation_opts)
+			map_text = _new_level_map_text(gen_options)
 			storage_set(MAP_KEY, map_text)
 		else:
 			map_text = custom_map_text()
@@ -1348,7 +1345,6 @@ func generate_and_load_new_level(descend: bool = false, override_options: Dictio
 	var opts := gen_options.duplicate()
 	opts.merge(override_options, true)
 	opts["dungeonDepth"] = dungeon_depth
-	opts["ownedWeapons"] = unlocked_weapons.duplicate()
 	# Explicit generation requests (the menu's Generate Dungeon) always use the generator.
 	var map_text := _new_level_map_text(opts) if override_options.is_empty() else DungeonGenerator.generate(opts)
 	storage_set(MAP_KEY, map_text)
@@ -1383,8 +1379,6 @@ func _new_level_map_text(opts: Dictionary) -> String:
 	print("Generating new dungeon level...")
 	var generation_opts := opts.duplicate()
 	generation_opts["dungeonDepth"] = dungeon_depth
-	if not generation_opts.has("ownedWeapons"):
-		generation_opts["ownedWeapons"] = unlocked_weapons.duplicate()
 	return DungeonGenerator.generate(generation_opts)
 
 # ---------------------------------------------------------------- Input

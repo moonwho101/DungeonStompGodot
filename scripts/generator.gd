@@ -314,18 +314,15 @@ static func weapon_types_for_level(level: int, dungeon_depth: int, progression: 
 	return WEAPON_TIERS[tier].filter(func(weapon): return weapon in unlocked)
 
 
-static func choose_progression_weapon(level: int, dungeon_depth: int, previous_weapon: String, rng: Rng,
-		owned_weapons: Array = []) -> String:
+static func choose_progression_weapon(level: int, dungeon_depth: int, previous_weapon: String, rng: Rng) -> String:
 	var tier := clampi(level, 0, WEAPON_TIERS.size() - 1)
 	if tier < WEAPON_TIERS.size() - 1 and rng.next() < 0.10:
 		tier += 1
 	var candidates := weapon_types_for_level(tier, dungeon_depth, true)
 	var weighted: Array = []
 	for weapon: String in candidates:
-		var weight := 1 if weapon == previous_weapon else 2
-		if weapon not in owned_weapons:
-			weight *= 2
-		for _copy in weight:
+		weighted.append(weapon)
+		if weapon != previous_weapon:
 			weighted.append(weapon)
 	return rng.choice(weighted)
 
@@ -338,11 +335,10 @@ static func generate(options: Dictionary = {}) -> String:
 	var num_objects: int = int(options.get("numObjectsToPlace", 225))
 	var dungeon_depth := int(options.get("dungeonDepth", 1))
 	var weapon_progression: bool = options.get("weaponProgression", false)
-	var owned_weapons: Array = options.get("ownedWeapons", [])
 	var rng := Rng.new(options.get("seed", null))
 	for attempt in range(1, MAX_GENERATION_ATTEMPTS + 1):
 		var is_last := attempt == MAX_GENERATION_ATTEMPTS
-		var result := _generate_attempt(start_x, start_z, num_objects, rng, not is_last, dungeon_depth, weapon_progression, owned_weapons)
+		var result := _generate_attempt(start_x, start_z, num_objects, rng, not is_last, dungeon_depth, weapon_progression)
 		if result != "":
 			return result
 		print("Dungeon quality check failed (attempt %d/%d); regenerating..." % [attempt, MAX_GENERATION_ATTEMPTS])
@@ -350,7 +346,7 @@ static func generate(options: Dictionary = {}) -> String:
 
 
 static func _generate_attempt(start_x: float, start_z: float, num_objects: int, rng: Rng, strict: bool,
-		dungeon_depth: int, weapon_progression: bool, owned_weapons: Array) -> String:
+		dungeon_depth: int, weapon_progression: bool) -> String:
 	var weapon_threshold := 0.45
 	if weapon_progression:
 		weapon_threshold = 0.40 + 0.05 * clampi(dungeon_depth + 1, 2, WEAPON_PROGRESSION.size()) / float(WEAPON_PROGRESSION.size())
@@ -586,7 +582,7 @@ static func _generate_attempt(start_x: float, start_z: float, num_objects: int, 
 										if r >= weapon_threshold:
 											continue
 										if weapon_progression:
-											ent_type = choose_progression_weapon(level, dungeon_depth, previous_weapon, rng, owned_weapons)
+											ent_type = choose_progression_weapon(level, dungeon_depth, previous_weapon, rng)
 											previous_weapon = ent_type
 										else:
 											ent_type = rng.choice(weapon_types_for_level(level, dungeon_depth, false))

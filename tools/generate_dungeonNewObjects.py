@@ -320,22 +320,18 @@ def weapon_types_for_level(level, dungeon_depth, progression):
     return tuple(weapon for weapon in WEAPON_TIERS[tier] if weapon in unlocked)
 
 
-def choose_progression_weapon(level, dungeon_depth, previous_weapon, owned_weapons=()):
+def choose_progression_weapon(level, dungeon_depth, previous_weapon):
     tier = max(0, min(level, len(WEAPON_TIERS) - 1))
     if tier < len(WEAPON_TIERS) - 1 and random.random() < 0.10:
         tier += 1
     candidates = weapon_types_for_level(tier, dungeon_depth, True)
-    weighted = []
-    for weapon in candidates:
-        weight = 1 if weapon == previous_weapon else 2
-        if weapon not in owned_weapons:
-            weight *= 2
-        weighted.extend([weapon] * weight)
+    weighted = [weapon for weapon in candidates
+                for _ in range(1 if weapon == previous_weapon else 2)]
     return random.choice(weighted)
 
 
 def generate(start_x=5200, start_z=2600, seed=None, num_objects_to_place=225,
-             dungeon_depth=1, weapon_progression=False, owned_weapons=()):
+             dungeon_depth=1, weapon_progression=False):
     """
     Regenerates until the dungeon is "good": at least half of num_objects_to_place
     tiles placed and the exit spiral not within 500 units of startpos.
@@ -346,15 +342,14 @@ def generate(start_x=5200, start_z=2600, seed=None, num_objects_to_place=225,
     for attempt in range(1, MAX_GENERATION_ATTEMPTS + 1):
         is_last = attempt == MAX_GENERATION_ATTEMPTS
         result = _generate_attempt(start_x, start_z, num_objects_to_place, strict=not is_last,
-                                   dungeon_depth=dungeon_depth, weapon_progression=weapon_progression,
-                                   owned_weapons=owned_weapons)
+                                   dungeon_depth=dungeon_depth, weapon_progression=weapon_progression)
         if result is not None:
             return result
         print(f"Dungeon quality check failed (attempt {attempt}/{MAX_GENERATION_ATTEMPTS}); regenerating...")
 
 
 def _generate_attempt(start_x, start_z, num_objects_to_place, strict=True,
-                      dungeon_depth=1, weapon_progression=False, owned_weapons=()):
+                      dungeon_depth=1, weapon_progression=False):
     """
     Enhanced generator that uses only the original OBJECTS and BOUNDING_BOXES.
     - num_objects_to_place: how many pieces to attempt to place
@@ -780,7 +775,7 @@ def _generate_attempt(start_x, start_z, num_objects_to_place, strict=True,
                                         if r >= weapon_threshold:
                                             continue
                                         if weapon_progression:
-                                            weapon_type = choose_progression_weapon(level, dungeon_depth, previous_weapon, owned_weapons)
+                                            weapon_type = choose_progression_weapon(level, dungeon_depth, previous_weapon)
                                             previous_weapon = weapon_type
                                         else:
                                             weapon_type = random.choice(weapon_types_for_level(level, dungeon_depth, False))
@@ -1079,12 +1074,9 @@ if __name__ == '__main__':
                         help="Start with two weapons, then unlock one per dungeon depth (all at depth 8)")
     parser.add_argument("--dungeon-depth", type=int, default=1,
                         help="Dungeon depth for weapon progression (default: 1)")
-    parser.add_argument("--owned-weapons", nargs="*", choices=WEAPON_PROGRESSION, default=(),
-                        help="Already-collected weapons, given less weight in progression mode")
     args = parser.parse_args()
 
     if args.dungeon_depth < 1:
         parser.error("--dungeon-depth must be at least 1")
     generate(start_x=args.x, start_z=args.z, seed=args.seed, num_objects_to_place=args.count,
-             dungeon_depth=args.dungeon_depth, weapon_progression=args.weapon_progression,
-             owned_weapons=args.owned_weapons)
+             dungeon_depth=args.dungeon_depth, weapon_progression=args.weapon_progression)

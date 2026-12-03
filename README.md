@@ -71,6 +71,8 @@ Previously unlocked weapons remain available. Room floors less than 280 units be
 
 Each successful weapon drop has a 10% chance to select the next higher tier instead (Tier 3 stays Tier 3). Locked weapons are then removed; an empty pool falls back one tier at a time until an unlocked weapon is found. The excitement roll never bypasses dungeon-depth unlocks. Within the final pool, the last weapon placed in this generated dungeon has half the selection weight of each alternative; a single-candidate pool can still repeat.
 
+Collecting a duplicate weapon grants **15 XP** in any mode, displays a duplicate reward message, and leaves the equipped weapon unchanged. First-time pickups still unlock and equip the weapon without awarding duplicate XP.
+
 Weapon-drop frequency is `5% * unlocked_count / 9`, capped at 5%. Filtered weapon rolls leave the slot empty instead of adding extra loot or monsters. With progression off, the original 5% drop rate, tier pools, and seeded generation behavior are unchanged.
 
 The Python generator also supports `--weapon-progression --dungeon-depth 3`; it writes to `bin/level1.map`.
