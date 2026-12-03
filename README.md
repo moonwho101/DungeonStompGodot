@@ -54,6 +54,10 @@
 2. **Fight and loot.** Use an axe or sword up close, and switch to Magic Missile, Fireball, or Lightning at range. Watch how enemies react. Drink potions, eat cheese, and hunt for the mushroom that fully restores your health.
 3. **Find the portal.** The blue arrow on the radar minimap points to the exit. When it becomes a pulsing target, you're close. Step through to descend, where the monsters get meaner.
 
+The generator's **Weapon Progression** option is off by default. Turn it on to unlock one additional weapon per dungeon depth, starting with the Flame Sword; all nine are available by depth 9. Weapons still follow the existing height-based quality tiers, falling back to the highest unlocked tier in deeper areas when necessary. The setting is saved with the run and applies to subsequent generated dungeons.
+
+The Python generator also supports `--weapon-progression --dungeon-depth 3`; it writes to `bin/level1.map`.
+
 ---
 
 ## 🌐 WebXR — play in the browser
@@ -177,6 +181,8 @@ godot --headless --xr-mode off --path . -s res://tests/test_runner.gd
 ```
 
 `--xr-mode off` keeps the headless run from waiting on an XR runtime.
+
+Run the Python generator tests with `python -m unittest discover -s tests -p test_generator.py`.
 
 ### Test levels
 

@@ -8,6 +8,16 @@ const DIR_S := [0, -1]
 const DIR_W := [-1, 0]
 const DIR_E := [1, 0]
 
+const WEAPON_TIERS := [
+	["BASTARDSWORD", "FLAMESWORD", "BATTLEAXE"],
+	["ICESWORD", "LIGHTNINGSWORD", "MORNINGSTAR"],
+	["SPLITSWORD", "SPIKEDFLAIL", "SUPERFLAMESWORD"],
+]
+const WEAPON_PROGRESSION := [
+	"FLAMESWORD", "BASTARDSWORD", "BATTLEAXE", "ICESWORD", "LIGHTNINGSWORD",
+	"MORNINGSTAR", "SPIKEDFLAIL", "SPLITSWORD", "SUPERFLAMESWORD",
+]
+
 const OBJECT_ORDER := ["CORRIDOR01", "CORRIDOR02", "CORRIDOR03", "CROSSING01", "CROSSING02", "CROSSING03", "ROOM02", "ROOM05", "ROOM06", "ROOM07", "ROOM08", "ROOM09", "ROOM10", "ROOM11"]
 
 # Rooms only placed 20% of the time when picked.
@@ -294,23 +304,36 @@ static func _slot_key(x: float, z: float) -> String:
 	return "%d,%d" % [js_round(x), js_round(z)]
 
 
+static func weapon_types_for_level(level: int, dungeon_depth: int, progression: bool) -> Array:
+	var tier := clampi(level, 0, WEAPON_TIERS.size() - 1)
+	if not progression:
+		return WEAPON_TIERS[tier]
+	var unlocked := WEAPON_PROGRESSION.slice(0, clampi(dungeon_depth, 1, WEAPON_PROGRESSION.size()))
+	while tier > 0 and not WEAPON_TIERS[tier].any(func(weapon): return weapon in unlocked):
+		tier -= 1
+	return WEAPON_TIERS[tier].filter(func(weapon): return weapon in unlocked)
+
+
 # Regenerates until the dungeon is "good": at least half the requested tiles
 # placed and the exit spiral not within 500 units of the start position.
 static func generate(options: Dictionary = {}) -> String:
 	var start_x: float = options.get("startX", 5200.0)
 	var start_z: float = options.get("startZ", 2600.0)
 	var num_objects: int = int(options.get("numObjectsToPlace", 225))
+	var dungeon_depth := int(options.get("dungeonDepth", 1))
+	var weapon_progression: bool = options.get("weaponProgression", false)
 	var rng := Rng.new(options.get("seed", null))
 	for attempt in range(1, MAX_GENERATION_ATTEMPTS + 1):
 		var is_last := attempt == MAX_GENERATION_ATTEMPTS
-		var result := _generate_attempt(start_x, start_z, num_objects, rng, not is_last)
+		var result := _generate_attempt(start_x, start_z, num_objects, rng, not is_last, dungeon_depth, weapon_progression)
 		if result != "":
 			return result
 		print("Dungeon quality check failed (attempt %d/%d); regenerating..." % [attempt, MAX_GENERATION_ATTEMPTS])
 	return ""
 
 
-static func _generate_attempt(start_x: float, start_z: float, num_objects: int, rng: Rng, strict: bool) -> String:
+static func _generate_attempt(start_x: float, start_z: float, num_objects: int, rng: Rng, strict: bool,
+		dungeon_depth: int, weapon_progression: bool) -> String:
 	var placed: Array = []
 	var entities: Array = []
 	var failed_exits: Array = []
@@ -539,11 +562,7 @@ static func _generate_attempt(start_x: float, start_z: float, num_objects: int, 
 										ent_type = scroll_type
 										entities.append({"type": scroll_type, "name": "-1", "x": wx_item, "y": Oy + 40.0, "z": wz_item, "rot": d_rot, "id": entity_id_idx, "state": 0})
 									elif r < 0.45:
-										var weapon_types: Array
-										if level == 0: weapon_types = ["BASTARDSWORD", "FLAMESWORD", "BATTLEAXE"]
-										elif level == 1: weapon_types = ["ICESWORD", "LIGHTNINGSWORD", "MORNINGSTAR"]
-										else: weapon_types = ["SPLITSWORD", "SPIKEDFLAIL", "SUPERFLAMESWORD"]
-										ent_type = rng.choice(weapon_types)
+										ent_type = rng.choice(weapon_types_for_level(level, dungeon_depth, weapon_progression))
 										entities.append({"type": ent_type, "name": "-1", "x": wx_item, "y": Oy + 80.0, "z": wz_item, "rot": d_rot, "id": entity_id_idx, "state": 0})
 									else:
 										var possible_mobs: Array

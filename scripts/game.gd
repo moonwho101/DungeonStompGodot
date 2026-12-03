@@ -120,7 +120,7 @@ var unlocked_weapons: Array = DEFAULT_WEAPONS.duplicate()
 var spell_counts := {"MAGIC MISSILE": 5, "FIREBALL": 5, "LIGHTNING": 5, "HEALING": 5}
 var current_gun_index := 0
 var dungeon_depth := 1
-var gen_options := {"numObjectsToPlace": 225, "seed": null}
+var gen_options := {"numObjectsToPlace": 225, "seed": null, "weaponProgression": false}
 var normal_maps_enabled := true
 var sky_enabled := false # Options > Sky; off by default
 var _space_sky: SpaceSky # created the first time the sky is turned on, so its panorama bake costs nothing when off
@@ -451,6 +451,7 @@ func _init_game() -> void:
 		if saved_run.get("depth") is float:
 			set_dungeon_depth(int(saved_run.depth))
 		if saved_run.get("dungeonGenerationOptions") is Dictionary:
+			gen_options.weaponProgression = false
 			set_generation_options(saved_run.dungeonGenerationOptions)
 	else:
 		ui.set_resume_enabled(false)
@@ -608,8 +609,9 @@ func new_game() -> void:
 	start_game_session()
 
 
-func generate_from_menu(size: int, seed_text: String) -> void:
-	var options := {"numObjectsToPlace": size, "seed": seed_text if seed_text != "" else null}
+func generate_from_menu(size: int, seed_text: String, weapon_progression: bool) -> void:
+	var options := {"numObjectsToPlace": size, "seed": seed_text if seed_text != "" else null,
+		"weaponProgression": weapon_progression}
 	set_generation_options(options)
 	storage_set(GEN_OPTS_KEY, options)
 	ui.set_status("Generating dungeon (Depth %d)..." % dungeon_depth)
@@ -630,6 +632,8 @@ func set_generation_options(opts: Dictionary) -> void:
 	if opts.has("seed"):
 		var s = opts.seed
 		gen_options.seed = null if (s == null or str(s) == "") else str(s)
+	if opts.get("weaponProgression") is bool:
+		gen_options.weaponProgression = opts.weaponProgression
 
 
 func set_dungeon_depth(depth: int) -> void:
@@ -1339,6 +1343,7 @@ func generate_and_load_new_level(descend: bool = false, override_options: Dictio
 		set_dungeon_depth(dungeon_depth + 1)
 	var opts := gen_options.duplicate()
 	opts.merge(override_options, true)
+	opts["dungeonDepth"] = dungeon_depth
 	# Explicit generation requests (the menu's Generate Dungeon) always use the generator.
 	var map_text := _new_level_map_text(opts) if override_options.is_empty() else DungeonGenerator.generate(opts)
 	storage_set(MAP_KEY, map_text)
@@ -1371,7 +1376,9 @@ func _new_level_map_text(opts: Dictionary) -> String:
 		print("Loading custom dungeon from %s..." % CUSTOM_MAP_PATH)
 		return custom
 	print("Generating new dungeon level...")
-	return DungeonGenerator.generate(opts)
+	var generation_opts := opts.duplicate()
+	generation_opts["dungeonDepth"] = dungeon_depth
+	return DungeonGenerator.generate(generation_opts)
 
 # ---------------------------------------------------------------- Input
 

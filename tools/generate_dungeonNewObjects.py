@@ -8,6 +8,16 @@ DIR_S = (0, -1)
 DIR_W = (-1, 0)
 DIR_E = (1, 0)
 
+WEAPON_TIERS = (
+    ('BASTARDSWORD', 'FLAMESWORD', 'BATTLEAXE'),
+    ('ICESWORD', 'LIGHTNINGSWORD', 'MORNINGSTAR'),
+    ('SPLITSWORD', 'SPIKEDFLAIL', 'SUPERFLAMESWORD'),
+)
+WEAPON_PROGRESSION = (
+    'FLAMESWORD', 'BASTARDSWORD', 'BATTLEAXE', 'ICESWORD', 'LIGHTNINGSWORD',
+    'MORNINGSTAR', 'SPIKEDFLAIL', 'SPLITSWORD', 'SUPERFLAMESWORD',
+)
+
 # NEW OBJECTS - CORRIDOR01, CORRIDOR02, CORRIDOR03, CROSSING01, CROSSING02, and CROSSING03
 OBJECTS = {
     'CORRIDOR01': [#(-368, -209, 355, 212)
@@ -300,7 +310,18 @@ MIN_SPIRAL_START_DISTANCE = 500
 MAX_GENERATION_ATTEMPTS = 50
 
 
-def generate(start_x=5200, start_z=2600, seed=None, num_objects_to_place=225):
+def weapon_types_for_level(level, dungeon_depth, progression):
+    tier = max(0, min(level, len(WEAPON_TIERS) - 1))
+    if not progression:
+        return WEAPON_TIERS[tier]
+    unlocked = WEAPON_PROGRESSION[:max(1, min(dungeon_depth, len(WEAPON_PROGRESSION)))]
+    while tier > 0 and not any(weapon in unlocked for weapon in WEAPON_TIERS[tier]):
+        tier -= 1
+    return tuple(weapon for weapon in WEAPON_TIERS[tier] if weapon in unlocked)
+
+
+def generate(start_x=5200, start_z=2600, seed=None, num_objects_to_place=225,
+             dungeon_depth=1, weapon_progression=False):
     """
     Regenerates until the dungeon is "good": at least half of num_objects_to_place
     tiles placed and the exit spiral not within 500 units of startpos.
@@ -310,13 +331,15 @@ def generate(start_x=5200, start_z=2600, seed=None, num_objects_to_place=225):
 
     for attempt in range(1, MAX_GENERATION_ATTEMPTS + 1):
         is_last = attempt == MAX_GENERATION_ATTEMPTS
-        result = _generate_attempt(start_x, start_z, num_objects_to_place, strict=not is_last)
+        result = _generate_attempt(start_x, start_z, num_objects_to_place, strict=not is_last,
+                                   dungeon_depth=dungeon_depth, weapon_progression=weapon_progression)
         if result is not None:
             return result
         print(f"Dungeon quality check failed (attempt {attempt}/{MAX_GENERATION_ATTEMPTS}); regenerating...")
 
 
-def _generate_attempt(start_x, start_z, num_objects_to_place, strict=True):
+def _generate_attempt(start_x, start_z, num_objects_to_place, strict=True,
+                      dungeon_depth=1, weapon_progression=False):
     """
     Enhanced generator that uses only the original OBJECTS and BOUNDING_BOXES.
     - num_objects_to_place: how many pieces to attempt to place
@@ -735,14 +758,7 @@ def _generate_attempt(start_x, start_z, num_objects_to_place, strict=True):
                                                         'rot': d_rot, 'id': entity_id_idx, 'state': 0})
 
                                     elif r < 0.45:
-                                        # weapon quality improves with depth
-                                        if level == 0:
-                                            weapon_types = ['BASTARDSWORD','FLAMESWORD','BATTLEAXE']
-                                        elif level == 1:
-                                            weapon_types = ['ICESWORD','LIGHTNINGSWORD','MORNINGSTAR']
-                                        else:
-                                            weapon_types = ['SPLITSWORD','SPIKEDFLAIL','SUPERFLAMESWORD']
-
+                                        weapon_types = weapon_types_for_level(level, dungeon_depth, weapon_progression)
                                         weapon_type = random.choice(weapon_types)
                                         ent_type = weapon_type
                                         entities.append({'type': weapon_type, 'name': '-1',
@@ -1035,6 +1051,13 @@ if __name__ == '__main__':
     parser.add_argument("--x", type=int, default=5200)
     parser.add_argument("--z", type=int, default=2600)
     parser.add_argument("--count", type=int, default=225)
+    parser.add_argument("--weapon-progression", action="store_true",
+                        help="Unlock one new weapon per dungeon depth")
+    parser.add_argument("--dungeon-depth", type=int, default=1,
+                        help="Dungeon depth for weapon progression (default: 1)")
     args = parser.parse_args()
 
-    generate(start_x=args.x, start_z=args.z, seed=args.seed, num_objects_to_place=args.count)
+    if args.dungeon_depth < 1:
+        parser.error("--dungeon-depth must be at least 1")
+    generate(start_x=args.x, start_z=args.z, seed=args.seed, num_objects_to_place=args.count,
+             dungeon_depth=args.dungeon_depth, weapon_progression=args.weapon_progression)

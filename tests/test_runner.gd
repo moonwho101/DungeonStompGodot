@@ -317,6 +317,54 @@ func _generator_unit_tests() -> void:
 	check(lp.instances.size() > 100,
 		"generated map has many instances (%d)" % lp.instances.size())
 
+	var ordered := ["FLAMESWORD", "BASTARDSWORD", "BATTLEAXE", "ICESWORD", "LIGHTNINGSWORD",
+		"MORNINGSTAR", "SPIKEDFLAIL", "SPLITSWORD", "SUPERFLAMESWORD"]
+	for depth in range(1, 11):
+		var unlocked: Array = []
+		for level in 3:
+			for weapon in DungeonGenerator.weapon_types_for_level(level, depth, true):
+				if weapon not in unlocked:
+					unlocked.append(weapon)
+		unlocked.sort()
+		var expected := ordered.slice(0, mini(depth, ordered.size()))
+		expected.sort()
+		check(unlocked == expected, "weapon progression unlocks exactly one weapon per depth (%d)" % depth)
+	check(DungeonGenerator.weapon_types_for_level(2, 1, true) == ["FLAMESWORD"],
+		"locked deeper tiers fall back to an unlocked tier")
+	check(DungeonGenerator.weapon_types_for_level(2, 4, true) == ["ICESWORD"],
+		"deeper areas use the highest available quality tier")
+	check(DungeonGenerator.weapon_types_for_level(2, 7, true) == ["SPIKEDFLAIL"],
+		"depth 7 unlocks the spiked flail before the split sword")
+	check(DungeonGenerator.weapon_types_for_level(2, 20, false) == ["SPLITSWORD", "SPIKEDFLAIL", "SUPERFLAMESWORD"],
+		"disabled progression preserves the original weapon tier")
+	var unchanged := DungeonGenerator.generate({"numObjectsToPlace": 150, "seed": "test-seed",
+		"dungeonDepth": 8, "weaponProgression": false})
+	check(a == unchanged, "disabled progression preserves seeded map output")
+
+	for dungeon_depth in [1, 4, 7, 9]:
+		var map := DungeonGenerator.generate({"numObjectsToPlace": 150, "seed": "test-seed",
+			"dungeonDepth": dungeon_depth, "weaponProgression": true})
+		var parsed := Parsers.LevelMapParser.new()
+		parsed.parse_text(map)
+		var weapon_count := 0
+		var valid_weapons := true
+		for inst: Parsers.MapInstance in parsed.instances:
+			if inst.model_name in ordered:
+				weapon_count += 1
+				var level := mini(3, int(floor(maxf(0.0, 108.0 - inst.y) / 280.0)))
+				if inst.model_name not in DungeonGenerator.weapon_types_for_level(level, dungeon_depth, true):
+					valid_weapons = false
+		check(weapon_count > 0 and valid_weapons, "generated depth %d respects unlocks and height tiers" % dungeon_depth)
+
+	var game := Game.new()
+	check(not game.gen_options.weaponProgression, "weapon progression is off by default")
+	game.set_generation_options({"weaponProgression": true})
+	game.set_generation_options({"seed": "saved"})
+	check(game.gen_options.weaponProgression, "weapon progression survives partial option updates")
+	game.set_generation_options({"weaponProgression": false})
+	check(not game.gen_options.weaponProgression, "weapon progression can be switched off")
+	game.free()
+
 
 func _monster_config_tests() -> void:
 	print("\n--- Monster config unit tests ---")

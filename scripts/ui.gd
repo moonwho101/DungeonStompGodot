@@ -96,6 +96,7 @@ var _btn_gen_back: Button
 var _gen_size: HSlider
 var _gen_size_val: Label
 var _gen_seed: LineEdit
+var _gen_weapon_progression: CheckButton
 var _opt_normal: CheckButton
 var _opt_sky: CheckButton
 var _opt_music: CheckButton
@@ -1165,6 +1166,9 @@ func _build_menu(root: Control) -> void:
 	seed_panel.add_theme_stylebox_override("panel", _style(Color(1, 1, 1, 0.035), Color(1, 1, 1, 0.07), 1, 8, 14, 10))
 	seed_panel.add_child(seed_box)
 	layout.add_child(seed_panel)
+	_gen_weapon_progression = _toggle("Weapon Progression")
+	_gen_weapon_progression.tooltip_text = "Unlock one new weapon per dungeon depth."
+	layout.add_child(_gen_weapon_progression)
 	gen.add_child(layout)
 	var gen_buttons := HBoxContainer.new()
 	gen_buttons.add_theme_constant_override("separation", 10)
@@ -1330,6 +1334,7 @@ func _on_open_generator() -> void:
 	_gen_size.value = int(game.gen_options.get("numObjectsToPlace", 225))
 	var s = game.gen_options.get("seed")
 	_gen_seed.text = "" if s == null else str(s)
+	_gen_weapon_progression.button_pressed = game.gen_options.get("weaponProgression", false)
 
 
 func _on_open_options() -> void:
@@ -1343,7 +1348,7 @@ func _on_generate() -> void:
 	if not game.world_ready:
 		return
 	_btn_generate.disabled = true
-	await game.generate_from_menu(int(_gen_size.value), _gen_seed.text.strip_edges())
+	await game.generate_from_menu(int(_gen_size.value), _gen_seed.text.strip_edges(), _gen_weapon_progression.button_pressed)
 	_btn_generate.disabled = false
 
 
