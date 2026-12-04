@@ -1,5 +1,5 @@
 # Procedural dungeon level generator (port of generator.js).
-# Uses the same mulberry32 RNG and FNV seed hash, so a given seed builds the same dungeon as the browser version.
+# Shares mulberry32, the UTF-16 FNV seed hash and random-operation order with tools/generate_dungeonNewObjects.py.
 class_name DungeonGenerator
 extends RefCounted
 
@@ -219,21 +219,28 @@ static func js_round(v: float) -> int:
 class Rng:
 	var seeded := false
 	var s := 0
+	var _random: RandomNumberGenerator
 
 	func _init(seed_value: Variant) -> void:
 		if seed_value == null or str(seed_value) == "":
-			seeded = false
+			_random = RandomNumberGenerator.new()
+			_random.randomize()
 			return
 		seeded = true
 		var text := str(seed_value)
 		var hash := 2166136261
 		for i in text.length():
-			hash = DungeonGenerator.imul(hash ^ text.unicode_at(i), 16777619)
+			var code := text.unicode_at(i)
+			if code > 0xFFFF:
+				code -= 0x10000
+				hash = DungeonGenerator.imul(hash ^ (0xD800 + (code >> 10)), 16777619)
+				code = 0xDC00 + (code & 0x3FF)
+			hash = DungeonGenerator.imul(hash ^ code, 16777619)
 		s = (hash ^ 0xDEADBEEF) & DungeonGenerator.MASK32
 
 	func next() -> float:
 		if not seeded:
-			return randf()
+			return _random.randf()
 		s = (s + 0x6D2B79F5) & DungeonGenerator.MASK32
 		var t := DungeonGenerator.imul(s ^ (s >> 15), 1 | s)
 		t = ((t + DungeonGenerator.imul(t ^ (t >> 7), 61 | t)) & DungeonGenerator.MASK32) ^ t
@@ -273,7 +280,9 @@ static func _prefer_exit_index(open_exits: Array, placed: Array, prefer_loop_cha
 		var ex: Dictionary = open_exits[i]
 		var score := 0.0
 		for p in placed:
-			var dist := Vector2(ex.wx - p.x, ex.wz - p.z).length()
+			var dx: float = ex.wx - p.x
+			var dz: float = ex.wz - p.z
+			var dist := sqrt(dx * dx + dz * dz)
 			score += maxf(0.0, 2000.0 - dist)
 		if score > best_score:
 			best_score = score
@@ -690,7 +699,9 @@ static func _generate_attempt(start_x: float, start_z: float, num_objects: int, 
 			return ""
 		for e: Dictionary in entities:
 			if e.type == "spiral":
-				if Vector2(e.x - start_x, e.z - start_z).length() < MIN_SPIRAL_START_DISTANCE:
+				var dx: float = e.x - start_x
+				var dz: float = e.z - start_z
+				if sqrt(dx * dx + dz * dz) < MIN_SPIRAL_START_DISTANCE:
 					print("  Rejected: spiral is within %d units of startpos." % int(MIN_SPIRAL_START_DISTANCE))
 					return ""
 				break

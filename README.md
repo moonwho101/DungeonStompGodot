@@ -56,6 +56,10 @@
 
 Generator settings are saved as you change them, even if you don't press **Generate Dungeon**. Enter a seed with the keyboard or use **Number Pad** with VR controllers; clear it for random generation. They apply to new games and subsequent generated levels; a custom `bin/level99.map`, if present, still overrides normal generation. **Weapon Progression** is off by default.
 
+**Repeatable seeds:** [the Python generator](tools/generate_dungeonNewObjects.py) and [the game generator](scripts/generator.gd) produce identical map content for the same seed, room count, starting coordinates, weapon-progression setting and dungeon depth. Seeds are text (including leading zeros and Unicode); numeric `0` is also a valid seed. Empty or omitted seeds remain random. Both generators use a local RNG, shared UTF-16 FNV-1a hashing, mulberry32, and the same shuffle, sampling and rounding rules, including quality-check retries. Python's old seeded output has changed; Godot's non-BMP Unicode seeds also now use the shared hash.
+
+To generate a matching map offline, run `python tools\generate_dungeonNewObjects.py --seed "my-seed" --count 225`. This **overwrites `bin/level1.map`**; it does not replace a custom `bin/level99.map`.
+
 | Dungeon depth | Newly unlocked weapons | Weapon chance per eligible placement |
 |---|---|---|
 | 1 | Flame Sword, Bastard Sword | 1.11% |
@@ -202,6 +206,7 @@ godot --headless --xr-mode off --path . -s res://tests/test_runner.gd
 `--xr-mode off` keeps the headless run from waiting on an XR runtime.
 
 Run the Python generator tests with `python -m unittest discover -s tests -p test_generator.py`.
+For byte-for-byte Python/Godot parity checks, put `godot` on `PATH` or set `$env:GODOT_BIN` to the Godot console executable before running that command. Without it, only the cross-language comparison is skipped. Tests write generated maps into temporary directories, not the bundled level.
 
 ### Test levels
 

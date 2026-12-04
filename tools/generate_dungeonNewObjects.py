@@ -3,6 +3,58 @@ import random
 import math
 import argparse
 
+MASK32 = 0xFFFFFFFF
+
+
+class Rng:
+    """FNV-1a over UTF-16 code units, then mulberry32 (shared with Godot)."""
+
+    def __init__(self, seed_value=None):
+        self.seeded = seed_value is not None and str(seed_value) != ""
+        self.s = 0
+        self._random = random.Random() if not self.seeded else None
+        if self.seeded:
+            data = str(seed_value).encode('utf-16-le', errors='surrogatepass')
+            value = 2166136261
+            for i in range(0, len(data), 2):
+                value = ((value ^ (data[i] | data[i + 1] << 8)) * 16777619) & MASK32
+            self.s = (value ^ 0xDEADBEEF) & MASK32
+
+    def random(self):
+        if self._random is not None:
+            return self._random.random()
+        self.s = (self.s + 0x6D2B79F5) & MASK32
+        t = ((self.s ^ (self.s >> 15)) * (1 | self.s)) & MASK32
+        t = ((t + (((t ^ (t >> 7)) * (61 | t)) & MASK32)) & MASK32) ^ t
+        return ((t ^ (t >> 14)) & MASK32) / 4294967296.0
+
+    def randint(self, a, b):
+        return math.floor(self.random() * (b - a + 1)) + a
+
+    def choice(self, values):
+        return values[math.floor(self.random() * len(values))]
+
+    def uniform(self, a, b):
+        return a + self.random() * (b - a)
+
+    def shuffle(self, values):
+        for i in range(len(values) - 1, 0, -1):
+            j = math.floor(self.random() * (i + 1))
+            values[i], values[j] = values[j], values[i]
+        return values
+
+    def sample(self, values, k):
+        return self.shuffle(list(values))[:min(k, len(values))]
+
+
+def js_round(value):
+    return math.floor(value + 0.5)
+
+
+def _round1(value):
+    return js_round(value * 10.0) / 10.0
+
+
 DIR_N = (0, 1)
 DIR_S = (0, -1)
 DIR_W = (-1, 0)
@@ -209,10 +261,10 @@ FLOOR_SLOTS = {
 
 # Wall torch spots per piece: (local x, local z, facing rotation).
 TORCH_POSITIONS = {
-    # CORRIDOR01 has walls at local Z = ±200
+    # Match the in-game torch positions.
     'CORRIDOR01': [
-        (-200, -155, 270), (0, -155, 270), (200, -155, 270),
-        (-200, 155, 90), (0, 155, 90), (200, 155, 90)
+        (-200, -145, 270), (0, -145, 270), (200, -145, 270),
+        (-200, 145, 90), (0, 145, 90), (200, 145, 90)
     ],
     'ROOM05': [
         # --- WEST WALL ---
@@ -282,14 +334,15 @@ def rotate(x, z, angle):
 def rotate_dir(dx, dz, angle):
     return rotate(dx, dz, angle)
 
-def _prefer_exit_index(open_exits, placed, prefer_loop_chance=0.20):
+def _prefer_exit_index(open_exits, placed, prefer_loop_chance=0.20, rng=None):
     """
     Heuristic: sometimes prefer exits that are near existing pieces to create loops.
     Returns an index into open_exits or None to pick randomly.
     """
+    rng = rng if rng is not None else random
     if not placed:
         return None
-    if random.random() >= prefer_loop_chance:
+    if rng.random() >= prefer_loop_chance:
         return None
     best_idx = None
     best_score = -1e9
@@ -298,7 +351,7 @@ def _prefer_exit_index(open_exits, placed, prefer_loop_chance=0.20):
         for p in placed:
             dx = ex['wx'] - p['x']
             dz = ex['wz'] - p['z']
-            dist = math.hypot(dx, dz)
+            dist = math.sqrt(dx * dx + dz * dz)
             # closer pieces increase score; very close strongly preferred
             score += max(0, 2000 - dist)
         if score > best_score:
@@ -320,14 +373,15 @@ def weapon_types_for_level(level, dungeon_depth, progression):
     return tuple(weapon for weapon in WEAPON_TIERS[tier] if weapon in unlocked)
 
 
-def choose_progression_weapon(level, dungeon_depth, previous_weapon):
+def choose_progression_weapon(level, dungeon_depth, previous_weapon, rng=None):
+    rng = rng if rng is not None else random
     tier = max(0, min(level, len(WEAPON_TIERS) - 1))
-    if tier < len(WEAPON_TIERS) - 1 and random.random() < 0.10:
+    if tier < len(WEAPON_TIERS) - 1 and rng.random() < 0.10:
         tier += 1
     candidates = weapon_types_for_level(tier, dungeon_depth, True)
     weighted = [weapon for weapon in candidates
                 for _ in range(1 if weapon == previous_weapon else 2)]
-    return random.choice(weighted)
+    return rng.choice(weighted)
 
 
 def generate(start_x=5200, start_z=2600, seed=None, num_objects_to_place=225,
@@ -336,26 +390,26 @@ def generate(start_x=5200, start_z=2600, seed=None, num_objects_to_place=225,
     Regenerates until the dungeon is "good": at least half of num_objects_to_place
     tiles placed and the exit spiral not within 500 units of startpos.
     """
-    if seed is not None:
-        random.seed(seed)
+    rng = Rng(seed)
 
     for attempt in range(1, MAX_GENERATION_ATTEMPTS + 1):
         is_last = attempt == MAX_GENERATION_ATTEMPTS
         result = _generate_attempt(start_x, start_z, num_objects_to_place, strict=not is_last,
-                                   dungeon_depth=dungeon_depth, weapon_progression=weapon_progression)
+                                   dungeon_depth=dungeon_depth, weapon_progression=weapon_progression, rng=rng)
         if result is not None:
             return result
         print(f"Dungeon quality check failed (attempt {attempt}/{MAX_GENERATION_ATTEMPTS}); regenerating...")
 
 
 def _generate_attempt(start_x, start_z, num_objects_to_place, strict=True,
-                      dungeon_depth=1, weapon_progression=False):
+                      dungeon_depth=1, weapon_progression=False, rng=None):
     """
     Enhanced generator that uses only the original OBJECTS and BOUNDING_BOXES.
     - num_objects_to_place: how many pieces to attempt to place
     - strict: return None (without writing the map) if the dungeon fails quality checks
     """
 
+    rng = rng if rng is not None else Rng()
     weapon_threshold = 0.45
     if weapon_progression:
         weapon_threshold = 0.40 + 0.05 * max(2, min(dungeon_depth + 1, len(WEAPON_PROGRESSION))) / len(WEAPON_PROGRESSION)
@@ -434,11 +488,11 @@ def _generate_attempt(start_x, start_z, num_objects_to_place, strict=True,
             break
 
         # sometimes prefer exits near existing pieces to create loops
-        preferred_idx = _prefer_exit_index(open_exits, placed, prefer_loop_chance=0.18)
+        preferred_idx = _prefer_exit_index(open_exits, placed, prefer_loop_chance=0.18, rng=rng)
         if preferred_idx is not None:
             exit_idx = preferred_idx
         else:
-            exit_idx = random.randint(0, len(open_exits) - 1)
+            exit_idx = rng.randint(0, len(open_exits) - 1)
 
         O = open_exits.pop(exit_idx)
         wx, wy, wz = O['wx'], O['wy'], O['wz']
@@ -450,12 +504,12 @@ def _generate_attempt(start_x, start_z, num_objects_to_place, strict=True,
 
         types = list(OBJECTS.keys())
         
-        random.shuffle(types)
+        rng.shuffle(types)
 
         for cand_name in types:
             # --- Rare rooms only allowed 20% of the time ---
             if cand_name in RARE_ROOMS:
-                if random.random() > 0.20:
+                if rng.random() > 0.20:
                     continue
 
             # --- Large rooms must attach only to corridors ---
@@ -479,7 +533,7 @@ def _generate_attempt(start_x, start_z, num_objects_to_place, strict=True,
             cand_exits = OBJECTS[cand_name]
 
             indices = list(range(len(cand_exits)))
-            random.shuffle(indices)
+            rng.shuffle(indices)
 
             for ext_idx in indices:
                 if placed_new: break
@@ -488,7 +542,7 @@ def _generate_attempt(start_x, start_z, num_objects_to_place, strict=True,
                 ldx, ldz = loc_ext['out']
 
                 rots = [0, 90, 180, 270]
-                random.shuffle(rots)
+                rng.shuffle(rots)
                 for ang in rots:
                     rdx, rdz = rotate_dir(ldx, ldz, ang)
                     if rdx == -wdx and rdz == -wdz:
@@ -511,7 +565,7 @@ def _generate_attempt(start_x, start_z, num_objects_to_place, strict=True,
 
                             if cand_name.startswith('CROSSING') or cand_name in ('ROOM05', 'ROOM07', 'ROOM08', 'ROOM09'):
                                 for c_ext in cand_exits:
-                                    if random.random() < 0.40:
+                                    if rng.random() < 0.40:
                                         lx, lz = c_ext['pos']
                                         out_dir = c_ext['out']
 
@@ -546,14 +600,14 @@ def _generate_attempt(start_x, start_z, num_objects_to_place, strict=True,
                                         print(f"  -> Added door55 to {cand_name} opening at ({door_wx:.1f}, {door_wy:.1f}, {door_wz:.1f}) [Rot: {door_rot}]")
 
                             if cand_name in TORCH_POSITIONS:
-                                num_torches = random.randint(2, 4)
+                                num_torches = rng.randint(2, 4)
                                 if cand_name in LARGE_ROOMS:
-                                    num_torches = random.randint(4, 8)
+                                    num_torches = rng.randint(4, 8)
                                 all_torch_positions = TORCH_POSITIONS[cand_name]
 
                                 # Randomly select 0-3 torches
                                 
-                                torch_positions = random.sample(all_torch_positions, num_torches) if num_torches > 0 else []
+                                torch_positions = rng.sample(all_torch_positions, num_torches) if num_torches > 0 else []
 
                                 # Light source at y + 60 (same as lamp post)
                                 # Pick a random base color and multiply by 9.0
@@ -569,10 +623,10 @@ def _generate_attempt(start_x, start_z, num_objects_to_place, strict=True,
                                     (0.5, 0.0, 1.0),    # Purple
                                     (1.0, 0.75, 0.8)    # Pink
                                 ]
-                                base_color = random.choice(base_colors)
-                                torch_r = round(base_color[0] * random.uniform(9.0, 13.0), 1)
-                                torch_g = round(base_color[1] * random.uniform(9.0, 13.0), 1)
-                                torch_b = round(base_color[2] * random.uniform(9.0, 13.0), 1)
+                                base_color = rng.choice(base_colors)
+                                torch_r = _round1(base_color[0] * rng.uniform(9.0, 13.0))
+                                torch_g = _round1(base_color[1] * rng.uniform(9.0, 13.0))
+                                torch_b = _round1(base_color[2] * rng.uniform(9.0, 13.0))
                                 
                                 for torch_x, torch_z,base_rot in torch_positions:
                                     # Rotate the local position by the corridor angle
@@ -639,9 +693,9 @@ def _generate_attempt(start_x, start_z, num_objects_to_place, strict=True,
                                 #-10z  right
 
                                 # Random RGB values between 9.0 and 14.0
-                                center_r = round(random.uniform(9.0, 14.0), 1)
-                                center_g = round(random.uniform(9.0, 14.0), 1)
-                                center_b = round(random.uniform(9.0, 14.0), 1)
+                                center_r = _round1(rng.uniform(9.0, 14.0))
+                                center_g = _round1(rng.uniform(9.0, 14.0))
+                                center_b = _round1(rng.uniform(9.0, 14.0))
 
                                 entities.append({'type': 'LIGHT_SOURCE','name': 'flicker','x': Ox,'y': light_y,'z': Oz,'rot': 0,'id': entity_id_idx,'state': 0,'color': (center_r, center_g, center_b),'dir': (0.0, -1.0, 0.0)})
                                 entities.append({'type': 'torch1', 'name': '0', 'x': Ox + 0.0, 'y': Oy+140.0, 'z': Oz + 0.0, 'rot': 0, 'id': entity_id_idx, 'state': 0})
@@ -649,12 +703,12 @@ def _generate_attempt(start_x, start_z, num_objects_to_place, strict=True,
                                 entity_id_idx += 1
 
                                 # --- Spotlights and lamp posts (depth-aware color) ---
-                                if random.random() < 0.55:
-                                    s_y = Oy + random.choice([200.0, 300.0, 400.0])
+                                if rng.random() < 0.55:
+                                    s_y = Oy + rng.choice([200.0, 300.0, 400.0])
 
-                                    hue = random.random()
-                                    sat = random.uniform(0.4, 1.0)
-                                    val = random.uniform(0.3, 0.9)
+                                    hue = rng.random()
+                                    sat = rng.uniform(0.4, 1.0)
+                                    val = rng.uniform(0.3, 0.9)
 
                                     import colorsys
                                     r, g, b = colorsys.hsv_to_rgb(hue, sat, val)
@@ -664,8 +718,8 @@ def _generate_attempt(start_x, start_z, num_objects_to_place, strict=True,
                                     entity_id_idx += 1
 
                                     # Compute and store deterministic light direction now (not at write time)
-                                    dx = random.uniform(-0.4, 0.4)
-                                    dz = random.uniform(-0.4, 0.4)
+                                    dx = rng.uniform(-0.4, 0.4)
+                                    dz = rng.uniform(-0.4, 0.4)
                                     dy = -1.0
                                     length = math.sqrt(dx*dx + dy*dy + dz*dz)
                                     dx /= length
@@ -679,19 +733,19 @@ def _generate_attempt(start_x, start_z, num_objects_to_place, strict=True,
                               # --- Treasure and Monsters (depth-based scaling) ---
                                 depth = max(0.0, -Oy)
                                 level = min(3, int(depth // 280))
-                                d_rot = random.choice([0, 45, 90, 135, 180, 225, 270, 315])
+                                d_rot = rng.choice([0, 45, 90, 135, 180, 225, 270, 315])
 
                                 # Determine how many items to spawn
                                 if cand_name in LARGE_ROOMS:
-                                    num_items = random.randint(4, 6)
+                                    num_items = rng.randint(4, 6)
                                 elif cand_name.startswith("CROSSING"):
-                                    num_items = random.randint(2, 3)
+                                    num_items = rng.randint(2, 3)
                                 else:
-                                    num_items = random.randint(1, 3)
+                                    num_items = rng.randint(1, 3)
 
                                 for _ in range(num_items):
 
-                                    r = random.random()
+                                    r = rng.random()
                                     ent_type = None
 
                                     # --- Choose a floor slot for this item ---
@@ -705,7 +759,7 @@ def _generate_attempt(start_x, start_z, num_objects_to_place, strict=True,
                                         ]
 
                                         if available_slots:
-                                            local_x, local_z = random.choice(available_slots)
+                                            local_x, local_z = rng.choice(available_slots)
                                             placed[-1]['used_slots'].add((local_x, local_z))
                                         else:
                                             local_x, local_z = (0.0, 0.0)
@@ -722,19 +776,19 @@ def _generate_attempt(start_x, start_z, num_objects_to_place, strict=True,
 
                                     # --- Loot tiers ---
                                     if r < 0.10:
-                                        ent_type = random.choice(['POTION','cheese1','GOBLET','pot1','pot2','pot3','mushroom'])
+                                        ent_type = rng.choice(['POTION','cheese1','GOBLET','pot1','pot2','pot3','mushroom'])
                                         entities.append({'type': ent_type, 'name': '-1',
                                                         'x': wx_item, 'y': Oy+40.0, 'z': wz_item,
                                                         'rot': d_rot, 'id': entity_id_idx, 'state': 0})
 
                                     elif r < 0.25:
-                                        ent_type = random.choice(['rock1','rock2','skull','QUARTZ','cdoorclosedchest','block01','block02','cdoorclosedbarrel'])
+                                        ent_type = rng.choice(['rock1','rock2','skull','QUARTZ','cdoorclosedchest','block01','block02','cdoorclosedbarrel'])
                                         st = 0
                                         item_rot = d_rot
 
                                         if ent_type == 'cdoorclosedchest' or  ent_type == 'cdoorclosedbarrel':
-                                            st = random.choice([0, 1]) if level < 2 else random.choice([0, 1, 2])
-                                            item_rot = random.choice([0, 90, 180, 270])
+                                            st = rng.choice([0, 1]) if level < 2 else rng.choice([0, 1, 2])
+                                            item_rot = rng.choice([0, 90, 180, 270])
 
                                         adjust = 10.0
 
@@ -764,7 +818,7 @@ def _generate_attempt(start_x, start_z, num_objects_to_place, strict=True,
                                                         'rot': d_rot, 'id': entity_id_idx, 'state': 0})
 
                                     elif r < 0.40:
-                                        scroll_type = random.choice(['SCROLL-HEALING-','SCROLL-MAGICMISSLE-',
+                                        scroll_type = rng.choice(['SCROLL-HEALING-','SCROLL-MAGICMISSLE-',
                                                                     'SCROLL-FIREBALL-','SCROLL-LIGHTNING-'])
                                         ent_type = scroll_type
                                         entities.append({'type': scroll_type, 'name': '-1',
@@ -775,10 +829,10 @@ def _generate_attempt(start_x, start_z, num_objects_to_place, strict=True,
                                         if r >= weapon_threshold:
                                             continue
                                         if weapon_progression:
-                                            weapon_type = choose_progression_weapon(level, dungeon_depth, previous_weapon)
+                                            weapon_type = choose_progression_weapon(level, dungeon_depth, previous_weapon, rng)
                                             previous_weapon = weapon_type
                                         else:
-                                            weapon_type = random.choice(weapon_types_for_level(level, dungeon_depth, False))
+                                            weapon_type = rng.choice(weapon_types_for_level(level, dungeon_depth, False))
                                         ent_type = weapon_type
                                         entities.append({'type': weapon_type, 'name': '-1',
                                                         'x': wx_item, 'y': Oy+80.0, 'z': wz_item,
@@ -795,7 +849,7 @@ def _generate_attempt(start_x, start_z, num_objects_to_place, strict=True,
                                         else:
                                             possible_mobs = ['FAERIE','BAUUL','DEMONESS','DRAGON','IMP','OKTA','DEMON','OKTA']
 
-                                        ent_type = random.choice(possible_mobs)
+                                        ent_type = rng.choice(possible_mobs)
                                         name_val = ent_type.lower()
                                         st = 0
 
@@ -835,8 +889,8 @@ def _generate_attempt(start_x, start_z, num_objects_to_place, strict=True,
         for ext in OBJECTS[p['name']]:
             rp = rotate(ext['pos'][0], ext['pos'][1], p['rot'])
             rd = rotate_dir(ext['out'][0], ext['out'][1], p['rot'])
-            ey = round(p.get('y', 0) + ext.get('y', 0))
-            all_piece_exits.append((round(p['x'] + rp[0]), ey, round(p['z'] + rp[1]), rd[0], rd[1]))
+            ey = js_round(p.get('y', 0) + ext.get('y', 0))
+            all_piece_exits.append((js_round(p['x'] + rp[0]), ey, js_round(p['z'] + rp[1]), rd[0], rd[1]))
 
     connected_positions = set()
     for (ex, ey, ez, edx, edz) in all_piece_exits:
@@ -846,7 +900,7 @@ def _generate_attempt(start_x, start_z, num_objects_to_place, strict=True,
 
     dead_end_exits = [
         o for o in open_exits
-        if (round(o['wx']), round(o['wy']), round(o['wz'])) not in connected_positions
+        if (js_round(o['wx']), js_round(o['wy']), js_round(o['wz'])) not in connected_positions
     ]
     skipped = len(open_exits) - len(dead_end_exits)
     if skipped:
@@ -892,12 +946,12 @@ def _generate_attempt(start_x, start_z, num_objects_to_place, strict=True,
                 dx = e['x'] - tx
                 dz = e['z'] - tz
                 lx, lz = rotate(dx, dz, (360 - deepest_rot) % 360)
-                used_local_slots.add((round(lx), round(lz)))
+                used_local_slots.add((js_round(lx), js_round(lz)))
             
             # Find an unused floor slot
-            free_slots = [slot for slot in FLOOR_SLOTS[deepest_name] if slot != (0.0, 0.0) and (round(slot[0]), round(slot[1])) not in used_local_slots]
+            free_slots = [slot for slot in FLOOR_SLOTS[deepest_name] if slot != (0.0, 0.0) and (js_round(slot[0]), js_round(slot[1])) not in used_local_slots]
             if free_slots:
-                target_slot = random.choice(free_slots)
+                target_slot = rng.choice(free_slots)
                 rx, rz = rotate(target_slot[0], target_slot[1], deepest_rot)
                 new_wx = tx + rx
                 new_wz = tz + rz
@@ -940,12 +994,12 @@ def _generate_attempt(start_x, start_z, num_objects_to_place, strict=True,
             print(f"  Rejected: only {len(placed)} tiles placed (expected at least {num_objects_to_place / 2:g}).")
             return None
         spiral = next((e for e in entities if e['type'] == 'spiral'), None)
-        if spiral and math.hypot(spiral['x'] - start_x, spiral['z'] - start_z) < MIN_SPIRAL_START_DISTANCE:
+        if spiral and math.sqrt((spiral['x'] - start_x) ** 2 + (spiral['z'] - start_z) ** 2) < MIN_SPIRAL_START_DISTANCE:
             print(f"  Rejected: spiral is within {MIN_SPIRAL_START_DISTANCE} units of startpos.")
             return None
 
     out_file = os.path.join(os.path.dirname(__file__), '..', 'bin', 'level1.map')
-    with open(out_file, 'w') as f:
+    with open(out_file, 'w', encoding='utf-8', newline='\n') as f:
         links = []
         obj_id = 0
 
@@ -1066,7 +1120,7 @@ def _generate_attempt(start_x, start_z, num_objects_to_place, strict=True,
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument("--seed", type=int, default=None, help="Seed for deterministic dungeon generation")
+    parser.add_argument("--seed", default=None, help="Text or numeric seed matching the Godot generator (empty for random)")
     parser.add_argument("--x", type=int, default=5200)
     parser.add_argument("--z", type=int, default=2600)
     parser.add_argument("--count", type=int, default=225)

@@ -264,6 +264,19 @@ func _generator_unit_tests() -> void:
 	var rng_b := DungeonGenerator.Rng.new("hello")
 	check(rng_a.next() == rng_b.next(), "Rng: same seed produces same first value")
 	check(rng_a.next() == rng_b.next(), "Rng: same seed produces same second value")
+	var unicode_rng := DungeonGenerator.Rng.new("dungeon-é-🏰")
+	var unicode_matches := true
+	for expected in [1842921623, 3667179514, 3647425286]:
+		unicode_matches = unicode_matches and int(unicode_rng.next() * 4294967296.0) == expected
+	check(unicode_matches, "Rng: Unicode seed matches JavaScript UTF-16 reference")
+	check(DungeonGenerator.Rng.new(0).next() == DungeonGenerator.Rng.new("0").next(),
+		"Rng: numeric zero is a deterministic seed")
+	seed(314159)
+	var expected_global := randf()
+	seed(314159)
+	DungeonGenerator.Rng.new(null).next()
+	DungeonGenerator.Rng.new("").next()
+	check(randf() == expected_global, "Rng: random generation does not consume global randomness")
 	# Different seeds → different sequences
 	var rng_c := DungeonGenerator.Rng.new("world")
 	var val_a := DungeonGenerator.Rng.new("hello").next()
