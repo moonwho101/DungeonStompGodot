@@ -7,6 +7,7 @@ const PLAYER_GUNS := ["AXE", "FLAMESWORD", "BASTARDSWORD", "BATTLEAXE", "ICESWOR
 	"MORNINGSTAR", "SPIKEDFLAIL", "SPLITSWORD", "SUPERFLAMESWORD", "MAGIC MISSILE", "FIREBALL", "LIGHTNING", "HEALING"]
 const SPELL_NAMES := ["MAGIC MISSILE", "FIREBALL", "LIGHTNING", "HEALING"]
 const DEFAULT_WEAPONS := ["AXE", "MAGIC MISSILE", "FIREBALL", "LIGHTNING", "HEALING"]
+const DUPLICATE_WEAPON_XP := 15
 const WEAPON_DAMAGE := {
 	"AXE": 4, "FLAMESWORD": 5, "BASTARDSWORD": 6, "BATTLEAXE": 7, "ICESWORD": 8, "LIGHTNINGSWORD": 9,
 	"MORNINGSTAR": 10, "SPIKEDFLAIL": 11, "SPLITSWORD": 12, "SUPERFLAMESWORD": 13,
@@ -120,7 +121,7 @@ var unlocked_weapons: Array = DEFAULT_WEAPONS.duplicate()
 var spell_counts := {"MAGIC MISSILE": 5, "FIREBALL": 5, "LIGHTNING": 5, "HEALING": 5}
 var current_gun_index := 0
 var dungeon_depth := 1
-var gen_options := {"numObjectsToPlace": 225, "seed": null}
+var gen_options := {"numObjectsToPlace": 225, "seed": null, "weaponProgression": false}
 var normal_maps_enabled := true
 var sky_enabled := false # Options > Sky; off by default
 var _space_sky: SpaceSky # created the first time the sky is turned on, so its panorama bake costs nothing when off
@@ -403,8 +404,12 @@ func storage_set(key: String, value: Variant) -> void:
 
 static func _write_storage(key: String, value: Variant) -> void:
 	var f := FileAccess.open(_storage_path(key), FileAccess.WRITE)
-	if f != null:
-		f.store_string(JSON.stringify(value))
+	if f == null:
+		push_error("Could not save %s: %s" % [key, error_string(FileAccess.get_open_error())])
+		return
+	f.store_string(JSON.stringify(value))
+	if f.get_error() != OK:
+		push_error("Could not save %s: %s" % [key, error_string(f.get_error())])
 
 
 func _finish_background_save() -> void:
@@ -420,8 +425,6 @@ func _init_game() -> void:
 	await get_tree().process_frame
 
 	var saved_gen = storage_get(GEN_OPTS_KEY)
-	if saved_gen is Dictionary:
-		set_generation_options(saved_gen)
 	var saved_opts = storage_get(GAME_OPTS_KEY)
 	if saved_opts is Dictionary:
 		if saved_opts.get("normalMaps") is bool:
@@ -444,14 +447,13 @@ func _init_game() -> void:
 
 	var saved_run = storage_get(SAVE_KEY)
 	var has_save: bool = saved_run is Dictionary and int(saved_run.get("version", 0)) == 1 and _test_level_path == ""
+	restore_generation_options(saved_gen, saved_run if has_save else null)
 	if has_save:
 		ui.set_resume_enabled(true)
 		ui.set_prompt("Saved run at Depth %d (Hero LVL %d). Loading..." % [int(saved_run.get("depth", 1)),
 			int(saved_run.get("playerStats", {}).get("level", 1))])
 		if saved_run.get("depth") is float:
 			set_dungeon_depth(int(saved_run.depth))
-		if saved_run.get("dungeonGenerationOptions") is Dictionary:
-			set_generation_options(saved_run.dungeonGenerationOptions)
 	else:
 		ui.set_resume_enabled(false)
 		ui.set_prompt("Loading dungeon...")
@@ -608,10 +610,10 @@ func new_game() -> void:
 	start_game_session()
 
 
-func generate_from_menu(size: int, seed_text: String) -> void:
-	var options := {"numObjectsToPlace": size, "seed": seed_text if seed_text != "" else null}
-	set_generation_options(options)
-	storage_set(GEN_OPTS_KEY, options)
+func generate_from_menu(size: int, seed_text: String, weapon_progression: bool) -> void:
+	var options := {"numObjectsToPlace": size, "seed": seed_text if seed_text != "" else null,
+		"weaponProgression": weapon_progression}
+	save_generation_options(options)
 	ui.set_status("Generating dungeon (Depth %d)..." % dungeon_depth)
 	await get_tree().process_frame
 	generate_and_load_new_level(false, options)
@@ -623,6 +625,18 @@ func generate_from_menu(size: int, seed_text: String) -> void:
 	start_game_session()
 
 
+func restore_generation_options(saved_options: Variant, saved_run: Variant) -> void:
+	if saved_options is Dictionary:
+		set_generation_options(saved_options)
+	elif saved_run is Dictionary and saved_run.get("dungeonGenerationOptions") is Dictionary:
+		set_generation_options(saved_run.dungeonGenerationOptions)
+
+
+func save_generation_options(opts: Dictionary) -> void:
+	set_generation_options(opts)
+	storage_set(GEN_OPTS_KEY, gen_options.duplicate())
+
+
 func set_generation_options(opts: Dictionary) -> void:
 	var n = opts.get("numObjectsToPlace")
 	if n is float or n is int:
@@ -630,6 +644,8 @@ func set_generation_options(opts: Dictionary) -> void:
 	if opts.has("seed"):
 		var s = opts.seed
 		gen_options.seed = null if (s == null or str(s) == "") else str(s)
+	if opts.get("weaponProgression") is bool:
+		gen_options.weaponProgression = opts.weaponProgression
 
 
 func set_dungeon_depth(depth: int) -> void:
@@ -1339,6 +1355,7 @@ func generate_and_load_new_level(descend: bool = false, override_options: Dictio
 		set_dungeon_depth(dungeon_depth + 1)
 	var opts := gen_options.duplicate()
 	opts.merge(override_options, true)
+	opts["dungeonDepth"] = dungeon_depth
 	# Explicit generation requests (the menu's Generate Dungeon) always use the generator.
 	var map_text := _new_level_map_text(opts) if override_options.is_empty() else DungeonGenerator.generate(opts)
 	storage_set(MAP_KEY, map_text)
@@ -1371,7 +1388,9 @@ func _new_level_map_text(opts: Dictionary) -> String:
 		print("Loading custom dungeon from %s..." % CUSTOM_MAP_PATH)
 		return custom
 	print("Generating new dungeon level...")
-	return DungeonGenerator.generate(opts)
+	var generation_opts := opts.duplicate()
+	generation_opts["dungeonDepth"] = dungeon_depth
+	return DungeonGenerator.generate(generation_opts)
 
 # ---------------------------------------------------------------- Input
 
@@ -2244,8 +2263,12 @@ func _collect_pickup(pk: Dictionary) -> void:
 			label = "+" + unlocked
 			color_hex = 0x38bdf8
 			color_css = "#38bdf8"
-			# Only switch to the weapon the first time it is picked up
-			if not was_unlocked:
+			if was_unlocked:
+				add_player_xp(DUPLICATE_WEAPON_XP)
+				label = "DUPLICATE %s: +%d XP" % [unlocked, DUPLICATE_WEAPON_XP]
+				color_hex = 0xeab308
+				color_css = "#facc15"
+			else:
 				var idx := PLAYER_GUNS.find(unlocked)
 				if idx != -1:
 					current_gun_index = idx

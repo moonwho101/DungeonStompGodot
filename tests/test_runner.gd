@@ -24,6 +24,8 @@ func _run_tests() -> void:
 	_parsers_unit_tests()
 	_collision_unit_tests()
 	_generator_unit_tests()
+	_generator_settings_tests()
+	_weapon_pickup_tests()
 	_monster_config_tests()
 	_asset_load_tests()
 	await _fall_and_attack_tests()
@@ -316,6 +318,256 @@ func _generator_unit_tests() -> void:
 	check(lp.start_pos != Vector3.ZERO, "generated map has a non-zero start position")
 	check(lp.instances.size() > 100,
 		"generated map has many instances (%d)" % lp.instances.size())
+
+	var ordered := ["FLAMESWORD", "BASTARDSWORD", "BATTLEAXE", "ICESWORD", "LIGHTNINGSWORD",
+		"MORNINGSTAR", "SPIKEDFLAIL", "SPLITSWORD", "SUPERFLAMESWORD"]
+	for depth in range(1, 11):
+		var unlocked: Array = []
+		for level in 3:
+			for weapon in DungeonGenerator.weapon_types_for_level(level, depth, true):
+				if weapon not in unlocked:
+					unlocked.append(weapon)
+		unlocked.sort()
+		var expected := ordered.slice(0, mini(depth + 1, ordered.size()))
+		expected.sort()
+		check(unlocked == expected, "weapon progression starts with two weapons and adds one per depth (%d)" % depth)
+	check(DungeonGenerator.weapon_types_for_level(2, 1, true) == ["BASTARDSWORD", "FLAMESWORD"],
+		"locked deeper tiers fall back to an unlocked tier")
+	check(DungeonGenerator.weapon_types_for_level(2, 3, true) == ["ICESWORD"],
+		"deeper areas use the highest available quality tier")
+	check(DungeonGenerator.weapon_types_for_level(2, 6, true) == ["SPIKEDFLAIL"],
+		"depth 6 unlocks the spiked flail before the split sword")
+	check(DungeonGenerator.weapon_types_for_level(2, 20, false) == ["SPLITSWORD", "SPIKEDFLAIL", "SUPERFLAMESWORD"],
+		"disabled progression preserves the original weapon tier")
+	var unchanged := DungeonGenerator.generate({"numObjectsToPlace": 150, "seed": "test-seed",
+		"dungeonDepth": 8, "weaponProgression": false})
+	check(a == unchanged, "disabled progression preserves seeded map output")
+
+	for dungeon_depth in [1, 3, 6, 8]:
+		var map := DungeonGenerator.generate({"numObjectsToPlace": 150, "seed": "test-seed",
+			"dungeonDepth": dungeon_depth, "weaponProgression": true})
+		var parsed := Parsers.LevelMapParser.new()
+		parsed.parse_text(map)
+		var weapon_count := 0
+		var valid_weapons := true
+		for inst: Parsers.MapInstance in parsed.instances:
+			if inst.model_name in ordered:
+				weapon_count += 1
+				var level := mini(3, int(floor(maxf(0.0, 108.0 - inst.y) / 280.0)))
+				var eligible := DungeonGenerator.weapon_types_for_level(level, dungeon_depth, true).duplicate()
+				eligible.append_array(DungeonGenerator.weapon_types_for_level(mini(level + 1, 2), dungeon_depth, true))
+				if inst.model_name not in eligible:
+					valid_weapons = false
+		check(weapon_count > 0 and valid_weapons, "generated depth %d respects unlocks and height tiers" % dungeon_depth)
+
+	for tier in 3:
+		var weapon_rng := DungeonGenerator.Rng.new("weapon-selection-%d" % tier)
+		var previous: String = DungeonGenerator.WEAPON_TIERS[tier][0]
+		var repeats := 0
+		var upgrades := 0
+		var valid_tiers := true
+		for _sample in 10000:
+			var weapon := DungeonGenerator.choose_progression_weapon(tier, 8, previous, weapon_rng)
+			if weapon == previous:
+				repeats += 1
+			if tier < 2 and weapon in DungeonGenerator.WEAPON_TIERS[tier + 1]:
+				upgrades += 1
+			elif weapon not in DungeonGenerator.WEAPON_TIERS[tier]:
+				valid_tiers = false
+		check(valid_tiers and (upgrades > 850 and upgrades < 1150 if tier < 2 else upgrades == 0),
+			"tier %d upgrades exactly one tier about 10%% of the time (top tier stays put)" % (tier + 1))
+		var expected_repeats := 2000 if tier == 2 else 1800
+		check(absi(repeats - expected_repeats) < 200,
+			"tier %d halves the previous weapon's weight without excluding it" % (tier + 1))
+	var fallback_rng := DungeonGenerator.Rng.new("weapon-fallback")
+	var fallback_valid := true
+	for _sample in 100:
+		if DungeonGenerator.choose_progression_weapon(1, 3, "ICESWORD", fallback_rng) != "ICESWORD":
+			fallback_valid = false
+	check(fallback_valid, "excitement cannot bypass locks and single-candidate pools may repeat")
+
+	var drop_totals := {1: 0, 3: 0, 8: 0}
+	for depth: int in drop_totals:
+		for seed_index in 40:
+			var parsed := Parsers.LevelMapParser.new()
+			parsed.parse_text(DungeonGenerator.generate({"numObjectsToPlace": 150,
+				"seed": "weapon-rate-%d" % seed_index, "dungeonDepth": depth, "weaponProgression": true}))
+			for inst: Parsers.MapInstance in parsed.instances:
+				if inst.model_name in ordered:
+					drop_totals[depth] += 1
+	var depth_one_ratio := float(drop_totals[1]) / float(drop_totals[8])
+	var depth_three_ratio := float(drop_totals[3]) / float(drop_totals[8])
+	check(depth_one_ratio > 0.14 and depth_one_ratio < 0.31,
+		"depth 1 weapon frequency is about 2/9 of normal (%d vs %d)" % [drop_totals[1], drop_totals[8]])
+	check(depth_three_ratio > 0.33 and depth_three_ratio < 0.56,
+		"depth 3 weapon frequency is about 4/9 of normal (%d vs %d)" % [drop_totals[3], drop_totals[8]])
+	check(DungeonGenerator.generate({"numObjectsToPlace": 150, "seed": "test-seed",
+		"dungeonDepth": 8, "weaponProgression": true}) == DungeonGenerator.generate({
+		"numObjectsToPlace": 150, "seed": "test-seed", "dungeonDepth": 9, "weaponProgression": true}),
+		"progression is deterministic and plateaus at depth 8")
+
+	var game := Game.new()
+	check(not game.gen_options.weaponProgression, "weapon progression is off by default")
+	game.set_generation_options({"weaponProgression": true})
+	game.set_generation_options({"seed": "saved"})
+	check(game.gen_options.weaponProgression, "weapon progression survives partial option updates")
+	game.set_generation_options({"weaponProgression": false})
+	check(not game.gen_options.weaponProgression, "weapon progression can be switched off")
+	game.free()
+
+
+class GeneratorSettingsTestGame:
+	extends Game
+	var saved_options: Dictionary = {}
+
+	func storage_set(key: String, value: Variant) -> void:
+		if key == GEN_OPTS_KEY:
+			saved_options = value.duplicate()
+
+
+class GeneratorSettingsTestUI:
+	extends GameUI
+
+	func _click_sound() -> void:
+		pass
+
+
+func _generator_settings_tests() -> void:
+	print("\n--- Generator settings ---")
+	var game := GeneratorSettingsTestGame.new()
+	var ui := GeneratorSettingsTestUI.new()
+	ui.game = game
+	root.add_child(ui)
+	ui._on_open_generator()
+	ui._gen_size.value = 150
+	ui._gen_seed.text = "settings test"
+	ui._gen_seed.text_changed.emit(ui._gen_seed.text)
+	ui._gen_weapon_progression.button_pressed = true
+	ui._on_back()
+	var saved := game.saved_options.duplicate()
+	check(saved == {"numObjectsToPlace": 150, "seed": "settings test", "weaponProgression": true}
+		and game.gen_options == saved, "editing and backing out saves all generator settings")
+	ui._on_open_generator()
+	check(ui._gen_size.value == 150 and ui._gen_seed.text == "settings test"
+		and ui._gen_weapon_progression.button_pressed and game.saved_options == saved,
+		"reopening the generator restores settings without overwriting them")
+	var restored := Game.new()
+	var old_run := {"dungeonGenerationOptions": {"numObjectsToPlace": 225, "seed": "old",
+		"weaponProgression": false}}
+	restored.restore_generation_options(saved, old_run)
+	check(restored.gen_options == saved, "saved settings take precedence over an older run")
+	var legacy := Game.new()
+	legacy.restore_generation_options(null, old_run)
+	check(legacy.gen_options == old_run.dungeonGenerationOptions, "older runs restore settings when no preferences exist")
+	if Game.custom_map_text() == "":
+		var expected := saved.duplicate()
+		expected["dungeonDepth"] = restored.dungeon_depth
+		check(restored._new_level_map_text(restored.gen_options) == DungeonGenerator.generate(expected),
+			"new levels use the restored size, seed and weapon progression")
+	ui._gen_seed.text = ""
+	ui._gen_seed.text_changed.emit("")
+	check(game.saved_options.seed == null, "clearing the seed saves random generation")
+	ui._on_open_seed_keypad()
+	var keypad: Control = ui._views["seed_keypad"]
+	(keypad.find_child("SeedKey1", true, false) as Button).pressed.emit()
+	(keypad.find_child("SeedKey0", true, false) as Button).pressed.emit()
+	check(ui._gen_seed.text == "10" and ui._gen_seed_display.text == "10"
+		and game.saved_options.seed == "10", "number pad enters and saves a seed")
+	(keypad.find_child("SeedKeyBackspace", true, false) as Button).pressed.emit()
+	check(ui._gen_seed.text == "1" and game.saved_options.seed == "1", "number pad backspace removes the last character")
+	ui._on_back()
+	check(ui._current_view == "generator" and ui._gen_seed.text == "1", "closing number pad returns to generator with seed")
+	ui._gen_seed.text = "a".repeat(32)
+	ui._on_open_seed_keypad()
+	(keypad.find_child("SeedKey2", true, false) as Button).pressed.emit()
+	check(ui._gen_seed.text == "a".repeat(32), "number pad respects the seed length limit")
+	(keypad.find_child("SeedKeyClear", true, false) as Button).pressed.emit()
+	(keypad.find_child("SeedKeyBackspace", true, false) as Button).pressed.emit()
+	check(ui._gen_seed.text == "" and game.saved_options.seed == null, "number pad clears seed for random generation")
+	ui.free()
+	game.free()
+	restored.free()
+	legacy.free()
+
+
+class PickupTestGame:
+	extends Game
+	var mesh_updates := 0
+
+	func update_player_hud() -> void:
+		pass
+
+	func update_weapon_mesh() -> void:
+		mesh_updates += 1
+
+	func vibrate(_duration_ms: float, _weak: float, _strong: float) -> void:
+		pass
+
+
+class PickupTestAudio:
+	extends AudioManager
+
+	func play_pickup_sound(_is_health: bool = true) -> void:
+		pass
+
+	func play_sound(_filename: String, _volume: float = 1.0) -> void:
+		pass
+
+
+class PickupTestEffects:
+	extends Effects
+	var texts: Array[String] = []
+
+	func create_floating_text(text: String, _pos: Vector3, _css: String = "#38bdf8") -> void:
+		texts.append(text)
+
+	func create_pickup_particle_burst(_pos: Vector3, _color_hex: int = 0x38bdf8) -> void:
+		pass
+
+
+class PickupTestUI:
+	extends GameUI
+
+	func flash_screen(_kind: String, _opacity: float, _hold_ms: float) -> void:
+		pass
+
+
+func _weapon_pickup_tests() -> void:
+	print("\n--- Weapon pickup rewards ---")
+	var game := PickupTestGame.new()
+	var effects := PickupTestEffects.new()
+	game.fx = effects
+	game.audio = PickupTestAudio.new()
+	game.ui = PickupTestUI.new()
+	game.camera = Camera3D.new()
+	for child in [game.fx, game.audio, game.ui, game.camera]:
+		game.add_child(child)
+	var pickup := {"name": "FLAMESWORD", "def": {"type": "weapon", "amount": 50}, "position": Vector3.ZERO}
+	game._collect_pickup(pickup)
+	check("FLAMESWORD" in game.unlocked_weapons and game.current_gun_name() == "FLAMESWORD"
+		and game.player_stats.xp == 0 and game.mesh_updates == 1,
+		"first weapon pickup unlocks and equips without duplicate XP")
+	game.current_gun_index = 0
+	for progression in [false, true]:
+		game.gen_options.weaponProgression = progression
+		var before_xp := float(game.player_stats.xp)
+		game._collect_pickup(pickup)
+		check(game.player_stats.xp == before_xp + 15 and game.current_gun_name() == "AXE"
+			and game.mesh_updates == 1 and game.unlocked_weapons.count("FLAMESWORD") == 1,
+			"duplicate awards 15 XP without switching or re-unlocking (progression: %s)" % progression)
+		check(effects.texts.back() == "DUPLICATE FLAMESWORD: +15 XP",
+			"duplicate message identifies weapon and XP reward")
+	game.player_stats.xp = game.player_stats.nextXp - 10
+	game._collect_pickup(pickup)
+	check(game.player_stats.level == 2 and game.player_stats.xp == 5,
+		"duplicate XP uses the normal level-up path")
+	game.unlocked_weapons.append("LIGHTNINGSWORD")
+	var lightning_charges: int = game.spell_counts.LIGHTNING
+	var before_xp := float(game.player_stats.xp)
+	game._collect_pickup({"name": "LIGHTNINGSWORD", "def": {"type": "weapon", "amount": 50}, "position": Vector3.ZERO})
+	check(game.player_stats.xp == before_xp + 15 and game.spell_counts.LIGHTNING == lightning_charges,
+		"duplicate Lightning Sword grants XP rather than spell charges")
+	game.free()
 
 
 func _monster_config_tests() -> void:

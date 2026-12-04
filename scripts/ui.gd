@@ -96,6 +96,8 @@ var _btn_gen_back: Button
 var _gen_size: HSlider
 var _gen_size_val: Label
 var _gen_seed: LineEdit
+var _gen_seed_display: Label
+var _gen_weapon_progression: CheckButton
 var _opt_normal: CheckButton
 var _opt_sky: CheckButton
 var _opt_music: CheckButton
@@ -1143,7 +1145,10 @@ func _build_menu(root: Control) -> void:
 	_gen_size_val = size_row[1]
 	_gen_size = _slider(150, 600, 25)
 	_gen_size.value = 225
-	_gen_size.value_changed.connect(func(v: float): _gen_size_val.text = str(int(v)))
+	_gen_size.value_changed.connect(func(v: float):
+		_gen_size_val.text = str(int(v))
+		if not _syncing:
+			game.save_generation_options({"numObjectsToPlace": int(v)}))
 	layout.add_child(_slider_block(size_row, _gen_size))
 	var seed_box := VBoxContainer.new()
 	seed_box.add_theme_constant_override("separation", 6)
@@ -1160,11 +1165,27 @@ func _build_menu(root: Control) -> void:
 	_gen_seed.add_theme_color_override("caret_color", GOLD)
 	_gen_seed.add_theme_stylebox_override("normal", _style(Color(0, 0, 0, 0.35), Color(1, 1, 1, 0.15), 1, 6, 12, 9))
 	_gen_seed.add_theme_stylebox_override("focus", _focus_ring(6))
-	seed_box.add_child(_gen_seed)
+	_gen_seed.text_changed.connect(func(text: String):
+		if not _syncing:
+			game.save_generation_options({"seed": text.strip_edges()}))
+	var seed_input := HBoxContainer.new()
+	seed_input.add_theme_constant_override("separation", 8)
+	_gen_seed.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	seed_input.add_child(_gen_seed)
+	var seed_keypad_button := _menu_button("Number Pad")
+	seed_keypad_button.pressed.connect(_on_open_seed_keypad)
+	seed_input.add_child(seed_keypad_button)
+	seed_box.add_child(seed_input)
 	var seed_panel := PanelContainer.new()
 	seed_panel.add_theme_stylebox_override("panel", _style(Color(1, 1, 1, 0.035), Color(1, 1, 1, 0.07), 1, 8, 14, 10))
 	seed_panel.add_child(seed_box)
 	layout.add_child(seed_panel)
+	_gen_weapon_progression = _toggle("Weapon Progression")
+	_gen_weapon_progression.tooltip_text = "Start with two weapons; unlock one per depth. Rare finds can come from the next tier."
+	_gen_weapon_progression.toggled.connect(func(on: bool):
+		if not _syncing:
+			game.save_generation_options({"weaponProgression": on}))
+	layout.add_child(_gen_weapon_progression)
 	gen.add_child(layout)
 	var gen_buttons := HBoxContainer.new()
 	gen_buttons.add_theme_constant_override("separation", 10)
@@ -1178,6 +1199,30 @@ func _build_menu(root: Control) -> void:
 	gen.add_child(gen_buttons)
 	outer.add_child(gen)
 	_views["generator"] = gen
+
+	var seed_keypad := VBoxContainer.new()
+	seed_keypad.add_theme_constant_override("separation", 8)
+	seed_keypad.add_child(_view_header("Seed Number Pad"))
+	_gen_seed_display = _label("Leave empty for random", _font, 20, TEXT)
+	_gen_seed_display.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_gen_seed_display.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	seed_keypad.add_child(_gen_seed_display)
+	var seed_keys := GridContainer.new()
+	seed_keys.columns = 3
+	seed_keys.add_theme_constant_override("h_separation", 8)
+	seed_keys.add_theme_constant_override("v_separation", 6)
+	for key in ["1", "2", "3", "4", "5", "6", "7", "8", "9", "Clear", "0", "Backspace"]:
+		var button := _menu_button(key)
+		button.name = "SeedKey" + key
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.pressed.connect(_on_seed_key.bind(key))
+		seed_keys.add_child(button)
+	seed_keypad.add_child(seed_keys)
+	var seed_done := _menu_button("Done", true)
+	seed_done.pressed.connect(_on_back)
+	seed_keypad.add_child(seed_done)
+	outer.add_child(seed_keypad)
+	_views["seed_keypad"] = seed_keypad
 
 	# Options view: two columns of grouped settings
 	var opts := VBoxContainer.new()
@@ -1327,9 +1372,40 @@ func click_resume() -> void:
 func _on_open_generator() -> void:
 	_click_sound()
 	show_menu_view("generator")
+	_syncing = true
 	_gen_size.value = int(game.gen_options.get("numObjectsToPlace", 225))
+	_gen_size_val.text = str(int(_gen_size.value))
 	var s = game.gen_options.get("seed")
 	_gen_seed.text = "" if s == null else str(s)
+	_gen_weapon_progression.button_pressed = game.gen_options.get("weaponProgression", false)
+	_syncing = false
+
+
+func _on_open_seed_keypad() -> void:
+	_click_sound()
+	_update_seed_display()
+	show_menu_view("seed_keypad")
+
+
+func _update_seed_display() -> void:
+	_gen_seed_display.text = _gen_seed.text if _gen_seed.text != "" else "Leave empty for random"
+
+
+func _on_seed_key(key: String) -> void:
+	_click_sound()
+	var text := _gen_seed.text
+	match key:
+		"Clear":
+			text = ""
+		"Backspace":
+			text = text.left(-1)
+		_:
+			if text.length() < _gen_seed.max_length:
+				text += key
+	if text != _gen_seed.text:
+		_gen_seed.text = text
+		_gen_seed.text_changed.emit(text)
+	_update_seed_display()
 
 
 func _on_open_options() -> void:
@@ -1343,13 +1419,13 @@ func _on_generate() -> void:
 	if not game.world_ready:
 		return
 	_btn_generate.disabled = true
-	await game.generate_from_menu(int(_gen_size.value), _gen_seed.text.strip_edges())
+	await game.generate_from_menu(int(_gen_size.value), _gen_seed.text.strip_edges(), _gen_weapon_progression.button_pressed)
 	_btn_generate.disabled = false
 
 
 func _on_back() -> void:
 	_click_sound()
-	show_menu_view("main")
+	show_menu_view("generator" if _current_view == "seed_keypad" else "main")
 
 
 func _on_fullscreen(on: bool) -> void:

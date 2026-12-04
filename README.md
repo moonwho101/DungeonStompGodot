@@ -54,6 +54,29 @@
 2. **Fight and loot.** Use an axe or sword up close, and switch to Magic Missile, Fireball, or Lightning at range. Watch how enemies react. Drink potions, eat cheese, and hunt for the mushroom that fully restores your health.
 3. **Find the portal.** The blue arrow on the radar minimap points to the exit. When it becomes a pulsing target, you're close. Step through to descend, where the monsters get meaner.
 
+Generator settings are saved as you change them, even if you don't press **Generate Dungeon**. Enter a seed with the keyboard or use **Number Pad** with VR controllers; clear it for random generation. They apply to new games and subsequent generated levels; a custom `bin/level99.map`, if present, still overrides normal generation. **Weapon Progression** is off by default.
+
+| Dungeon depth | Newly unlocked weapons | Weapon chance per eligible placement |
+|---|---|---|
+| 1 | Flame Sword, Bastard Sword | 1.11% |
+| 2 | Battle Axe | 1.67% |
+| 3 | Ice Sword | 2.22% |
+| 4 | Lightning Sword | 2.78% |
+| 5 | Morning Star | 3.33% |
+| 6 | Spiked Flail | 3.89% |
+| 7 | Split Sword | 4.44% |
+| 8+ | Super Flame Sword | 5.00% |
+
+Previously unlocked weapons remain available. Room floors less than 280 units below the entrance use Tier 1 (Flame Sword, Bastard Sword, Battle Axe); 280-559 use Tier 2 (Ice Sword, Lightning Sword, Morning Star); 560+ use Tier 3 (Spiked Flail, Split Sword, Super Flame Sword).
+
+Each successful weapon drop has a 10% chance to select the next higher tier instead (Tier 3 stays Tier 3). Locked weapons are then removed; an empty pool falls back one tier at a time until an unlocked weapon is found. The excitement roll never bypasses dungeon-depth unlocks. Within the final pool, the last weapon placed in this generated dungeon has half the selection weight of each alternative; a single-candidate pool can still repeat.
+
+Collecting a duplicate weapon grants **15 XP** in any mode, displays a duplicate reward message, and leaves the equipped weapon unchanged. First-time pickups still unlock and equip the weapon without awarding duplicate XP.
+
+Weapon-drop frequency is `5% * unlocked_count / 9`, capped at 5%. Filtered weapon rolls leave the slot empty instead of adding extra loot or monsters. With progression off, the original 5% drop rate, tier pools, and seeded generation behavior are unchanged.
+
+The Python generator also supports `--weapon-progression --dungeon-depth 3`; it writes to `bin/level1.map`.
+
 ---
 
 ## 🌐 WebXR — play in the browser
@@ -177,6 +200,8 @@ godot --headless --xr-mode off --path . -s res://tests/test_runner.gd
 ```
 
 `--xr-mode off` keeps the headless run from waiting on an XR runtime.
+
+Run the Python generator tests with `python -m unittest discover -s tests -p test_generator.py`.
 
 ### Test levels
 
