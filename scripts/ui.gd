@@ -96,6 +96,7 @@ var _btn_gen_back: Button
 var _gen_size: HSlider
 var _gen_size_val: Label
 var _gen_seed: LineEdit
+var _gen_seed_display: Label
 var _gen_weapon_progression: CheckButton
 var _opt_normal: CheckButton
 var _opt_sky: CheckButton
@@ -1167,7 +1168,14 @@ func _build_menu(root: Control) -> void:
 	_gen_seed.text_changed.connect(func(text: String):
 		if not _syncing:
 			game.save_generation_options({"seed": text.strip_edges()}))
-	seed_box.add_child(_gen_seed)
+	var seed_input := HBoxContainer.new()
+	seed_input.add_theme_constant_override("separation", 8)
+	_gen_seed.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	seed_input.add_child(_gen_seed)
+	var seed_keypad_button := _menu_button("Number Pad")
+	seed_keypad_button.pressed.connect(_on_open_seed_keypad)
+	seed_input.add_child(seed_keypad_button)
+	seed_box.add_child(seed_input)
 	var seed_panel := PanelContainer.new()
 	seed_panel.add_theme_stylebox_override("panel", _style(Color(1, 1, 1, 0.035), Color(1, 1, 1, 0.07), 1, 8, 14, 10))
 	seed_panel.add_child(seed_box)
@@ -1191,6 +1199,30 @@ func _build_menu(root: Control) -> void:
 	gen.add_child(gen_buttons)
 	outer.add_child(gen)
 	_views["generator"] = gen
+
+	var seed_keypad := VBoxContainer.new()
+	seed_keypad.add_theme_constant_override("separation", 8)
+	seed_keypad.add_child(_view_header("Seed Number Pad"))
+	_gen_seed_display = _label("Leave empty for random", _font, 20, TEXT)
+	_gen_seed_display.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_gen_seed_display.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	seed_keypad.add_child(_gen_seed_display)
+	var seed_keys := GridContainer.new()
+	seed_keys.columns = 3
+	seed_keys.add_theme_constant_override("h_separation", 8)
+	seed_keys.add_theme_constant_override("v_separation", 6)
+	for key in ["1", "2", "3", "4", "5", "6", "7", "8", "9", "Clear", "0", "Backspace"]:
+		var button := _menu_button(key)
+		button.name = "SeedKey" + key
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.pressed.connect(_on_seed_key.bind(key))
+		seed_keys.add_child(button)
+	seed_keypad.add_child(seed_keys)
+	var seed_done := _menu_button("Done", true)
+	seed_done.pressed.connect(_on_back)
+	seed_keypad.add_child(seed_done)
+	outer.add_child(seed_keypad)
+	_views["seed_keypad"] = seed_keypad
 
 	# Options view: two columns of grouped settings
 	var opts := VBoxContainer.new()
@@ -1349,6 +1381,33 @@ func _on_open_generator() -> void:
 	_syncing = false
 
 
+func _on_open_seed_keypad() -> void:
+	_click_sound()
+	_update_seed_display()
+	show_menu_view("seed_keypad")
+
+
+func _update_seed_display() -> void:
+	_gen_seed_display.text = _gen_seed.text if _gen_seed.text != "" else "Leave empty for random"
+
+
+func _on_seed_key(key: String) -> void:
+	_click_sound()
+	var text := _gen_seed.text
+	match key:
+		"Clear":
+			text = ""
+		"Backspace":
+			text = text.left(-1)
+		_:
+			if text.length() < _gen_seed.max_length:
+				text += key
+	if text != _gen_seed.text:
+		_gen_seed.text = text
+		_gen_seed.text_changed.emit(text)
+	_update_seed_display()
+
+
 func _on_open_options() -> void:
 	_click_sound()
 	show_menu_view("options")
@@ -1366,7 +1425,7 @@ func _on_generate() -> void:
 
 func _on_back() -> void:
 	_click_sound()
-	show_menu_view("main")
+	show_menu_view("generator" if _current_view == "seed_keypad" else "main")
 
 
 func _on_fullscreen(on: bool) -> void:

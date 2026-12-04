@@ -467,6 +467,23 @@ func _generator_settings_tests() -> void:
 	ui._gen_seed.text = ""
 	ui._gen_seed.text_changed.emit("")
 	check(game.saved_options.seed == null, "clearing the seed saves random generation")
+	ui._on_open_seed_keypad()
+	var keypad: Control = ui._views["seed_keypad"]
+	(keypad.find_child("SeedKey1", true, false) as Button).pressed.emit()
+	(keypad.find_child("SeedKey0", true, false) as Button).pressed.emit()
+	check(ui._gen_seed.text == "10" and ui._gen_seed_display.text == "10"
+		and game.saved_options.seed == "10", "number pad enters and saves a seed")
+	(keypad.find_child("SeedKeyBackspace", true, false) as Button).pressed.emit()
+	check(ui._gen_seed.text == "1" and game.saved_options.seed == "1", "number pad backspace removes the last character")
+	ui._on_back()
+	check(ui._current_view == "generator" and ui._gen_seed.text == "1", "closing number pad returns to generator with seed")
+	ui._gen_seed.text = "a".repeat(32)
+	ui._on_open_seed_keypad()
+	(keypad.find_child("SeedKey2", true, false) as Button).pressed.emit()
+	check(ui._gen_seed.text == "a".repeat(32), "number pad respects the seed length limit")
+	(keypad.find_child("SeedKeyClear", true, false) as Button).pressed.emit()
+	(keypad.find_child("SeedKeyBackspace", true, false) as Button).pressed.emit()
+	check(ui._gen_seed.text == "" and game.saved_options.seed == null, "number pad clears seed for random generation")
 	ui.free()
 	game.free()
 	restored.free()
