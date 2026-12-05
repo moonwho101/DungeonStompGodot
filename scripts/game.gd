@@ -60,6 +60,7 @@ const CULL_INTERVAL := 0.1
 const CULL_MOVE_DISTANCE := 150.0
 const PLAYER_RESPAWN_DELAY := 3.0
 const PICKUP_DISTANCE := 70.0
+const TELEPORTER_VERTICAL_DISTANCE := 400.0
 const MOUSE_SENSITIVITY := 0.002
 const XR_STOP_SPEED := 1.0 # Dungeon units/s; end the tiny residual tail of movement damping.
 const AUTOSAVE_INTERVAL := 5.0
@@ -123,7 +124,7 @@ var current_gun_index := 0
 var dungeon_depth := 1
 var gen_options := {"numObjectsToPlace": 225, "seed": null, "weaponProgression": false}
 var normal_maps_enabled := true
-var sky_enabled := false # Options > Sky; off by default
+var sky_enabled := true # Options > Sky; on by default
 var _space_sky: SpaceSky # created the first time the sky is turned on, so its panorama bake costs nothing when off
 
 # Player weapon view model
@@ -2588,7 +2589,8 @@ func _update_teleporters(delta: float, player_pos: Vector3) -> void:
 				fx.emit_particle(p.x + cos(angle) * radius, p.y + randf() * 20.0, p.z + sin(angle) * radius,
 					-sin(angle) * 40.0, 120.0 + randf() * 80.0, cos(angle) * 40.0,
 					0x38bdf8 if k % 2 == 0 else 0xc084fc, 10.0, 0.8)
-		if dist_sq <= 75.0 * 75.0 and teleporter_cooldown <= 0.0:
+		if dist_sq <= 75.0 * 75.0 and teleporter_cooldown <= 0.0 \
+				and absf(player_pos.y - CollisionWorld.EYE_HEIGHT - tp.position.y) <= TELEPORTER_VERTICAL_DISTANCE:
 			teleporter_cooldown = 3.0
 			audio.play_sound("spell3.wav", 0.9)
 			ui.flash_screen("xp", 0.8, 350)

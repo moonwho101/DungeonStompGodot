@@ -26,6 +26,7 @@ func _run_tests() -> void:
 	_generator_unit_tests()
 	_generator_settings_tests()
 	_weapon_pickup_tests()
+	_teleporter_proximity_tests()
 	_monster_config_tests()
 	_asset_load_tests()
 	_static_3ds_batch_tests()
@@ -56,7 +57,7 @@ func _sky_option_test() -> void:
 	var game := Game.new()
 	game.environment = Environment.new()
 	game.environment.background_mode = Environment.BG_COLOR
-	check(not game.sky_enabled, "sky is off by default")
+	check(game.sky_enabled, "sky is on by default")
 	game.set_sky_enabled(true)
 	check(game.environment.background_mode == Environment.BG_SKY and game.environment.sky != null,
 		"turning the sky on shows the SpaceSky backdrop")
@@ -544,6 +545,57 @@ class PickupTestUI:
 
 	func flash_screen(_kind: String, _opacity: float, _hold_ms: float) -> void:
 		pass
+
+
+class TeleporterTestGame:
+	extends Game
+	var descents := 0
+
+	func generate_and_load_new_level(descend: bool = false, _override_options: Dictionary = {}) -> void:
+		if descend:
+			descents += 1
+
+
+class TeleporterTestEffects:
+	extends PickupTestEffects
+
+	func emit_particle(_x: float, _y: float, _z: float, _vx: float, _vy: float, _vz: float,
+			_color_hex: int, _size: float, _life: float) -> void:
+		pass
+
+
+func _teleporter_proximity_tests() -> void:
+	print("\n--- Teleporter proximity ---")
+	var game := TeleporterTestGame.new()
+	game.fx = TeleporterTestEffects.new()
+	game.audio = PickupTestAudio.new()
+	game.ui = PickupTestUI.new()
+	var beam := MeshInstance3D.new()
+	var core := MeshInstance3D.new()
+	beam.material_override = StandardMaterial3D.new()
+	core.material_override = StandardMaterial3D.new()
+	for child in [game.fx, game.audio, game.ui, beam, core]:
+		game.add_child(child)
+	game.active_teleporters.append({
+		"position": Vector3(0, 50, 0), "timer": 0.0, "beam": beam, "core": core, "rings": []
+	})
+	for y in [128.0 - 342.0, 128.0 + 342.0]:
+		game._update_teleporters(0.0, Vector3(0, y, 0))
+	check(game.descents == 0 and game.teleporter_cooldown <= 0.0,
+		"portal does not trigger on floors above or below")
+	game._update_teleporters(0.0, Vector3(76, 128, 0))
+	check(game.descents == 0, "portal does not trigger outside its horizontal radius")
+	game._update_teleporters(0.0, Vector3(75, 128, 0))
+	check(game.descents == 1, "portal triggers at the horizontal boundary at normal standing height")
+	game._update_teleporters(0.0, Vector3(0, 128, 0))
+	check(game.descents == 1, "portal cooldown still prevents repeated transitions")
+	game.teleporter_cooldown = 0.0
+	game._update_teleporters(0.0, Vector3(0, 250, 0))
+	check(game.descents == 2, "portal triggers at the vertical boundary")
+	game.teleporter_cooldown = 0.0
+	game._update_teleporters(0.0, Vector3(0, 251, 0))
+	check(game.descents == 2, "portal does not trigger beyond the vertical boundary")
+	game.free()
 
 
 func _weapon_pickup_tests() -> void:
