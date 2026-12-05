@@ -28,6 +28,7 @@ func _run_tests() -> void:
 	_weapon_pickup_tests()
 	_monster_config_tests()
 	_asset_load_tests()
+	_static_3ds_batch_tests()
 	await _fall_and_attack_tests()
 	await _monster_movement_tests()
 	await _spell_cadence_test()
@@ -700,6 +701,154 @@ func _asset_load_tests() -> void:
 		check(music is AudioStreamMP3 and music.get_length() > 60.0,
 			"music track loads as MP3 (>60 s): " + track)
 	audio.free()
+
+
+func _static_3ds_batch_tests() -> void:
+	print("\n--- Static 3DS batching ---")
+	var models := Parsers.ModelListParser.new()
+	models.parse("bin/modellist.dat")
+	var def := models.get_model_by_name("pillar")
+	var tds := TDSModel.load_for_def(def)
+	check(tds != null and tds.has_geometry and not tds.has_transparency, "pillar is an opaque 3DS model")
+	if tds == null or not tds.has_geometry or tds.has_transparency:
+		return
+	var game := Game.new()
+	game.world_root = Node3D.new()
+	game.add_child(game.world_root)
+	var batches := {}
+	var transforms: Array[Transform3D] = []
+	for i in 3:
+		var inst := Parsers.MapInstance.new()
+		inst.model_name = "pillar"
+		inst.x = [100.0, 400.0, 1500.0][i]
+		inst.y = 25.0
+		inst.z = 100.0
+		inst.rot = [0.0, 75.0, 180.0][i]
+		game._place_3ds_instance(inst, def, "pillar", batches)
+		var expected := Node3D.new()
+		expected.scale = Vector3.ONE * def.scale
+		expected.position = Vector3(inst.x, inst.y + 50.0, inst.z)
+		expected.rotation.y = deg_to_rad(inst.rot)
+		transforms.append(expected.transform)
+		expected.free()
+	var queued: Array = batches[tds][Vector3i(0, 0, 0)]
+	check(queued[0].is_equal_approx(transforms[0]) and queued[1].is_equal_approx(transforms[1]),
+		"batch queue preserves placement transforms")
+	check(game.collision.boxes.size() == 3, "batched placements retain individual collision boxes")
+	for i in 3:
+		var expected_box := tds.world_box(transforms[i])
+		var box: CollisionWorld.Box = game.collision.boxes[i]
+		check(box.min.is_equal_approx(expected_box.min) and box.max.is_equal_approx(expected_box.max),
+			"batched placement %d preserves its collision bounds" % i)
+
+	game._build_static_3ds_batches(batches)
+	check(game.world_root.get_child_count() == 2 and game.level_objects.size() == 2,
+		"nearby props share a batch while a different cell remains separate")
+	var group := game.world_root.get_child(0) as Node3D
+	check(group.get_child_count() == tds.template.get_child_count(), "batch retains all model meshes")
+	check((game.world_root.get_child(1) as Node3D).transform.is_equal_approx(transforms[2]),
+		"single placement keeps its original transform")
+	for child_index in group.get_child_count():
+		var part := group.get_child(child_index) as MultiMeshInstance3D
+		var source := tds.template.get_child(child_index) as MeshInstance3D
+		check(part != null and part.multimesh.mesh == source.mesh and part.multimesh.instance_count == 2,
+			"batch shares the original mesh and has two placements")
+		# The headless dummy renderer does not retain MultiMesh transform data for readback.
+		if part != null and DisplayServer.get_name() != "headless":
+			for i in 2:
+				check(part.multimesh.get_instance_transform(i).is_equal_approx(transforms[i] * source.transform),
+					"batch retains placement %d transform" % i)
+	var entry: Game.LevelObject = game.level_objects[0]
+	for i in 2:
+		check(entry.position.distance_to(transforms[i].origin) <= entry.radius + 0.001,
+			"batch culling radius includes placement %d" % i)
+	game._update_distance_culling(transforms[0].origin)
+	check(group.visible, "nearby batch is visible")
+	game._update_distance_culling(Vector3(10000, 0, 10000))
+	check(not group.visible, "distant batch is culled")
+
+	var dynamic_batches := {}
+	for name: String in ["POTION", "cdoorclosedchest"]:
+		var inst := Parsers.MapInstance.new()
+		inst.model_name = name
+		var dynamic_def := models.get_model_by_name(name)
+		game._place_3ds_instance(inst, dynamic_def, name.to_lower(), dynamic_batches)
+	check(dynamic_batches.is_empty() and game.active_pickups.size() == 1 and game.chests.size() == 1,
+		"pickups and openable chests remain independent")
+	tds.has_transparency = true
+	var transparent_inst := Parsers.MapInstance.new()
+	transparent_inst.model_name = "pillar"
+	var before := game.world_root.get_child_count()
+	game._place_3ds_instance(transparent_inst, def, "pillar", dynamic_batches)
+	tds.has_transparency = false
+	check(dynamic_batches.is_empty() and game.world_root.get_child_count() == before + 1,
+		"transparent props remain independent for sorting")
+	var torch_def := models.get_model_by_name("torch2")
+	var torch_inst := Parsers.MapInstance.new()
+	torch_inst.model_name = "torch2"
+	torch_inst.rot = 60.0
+	game._place_3ds_instance(torch_inst, torch_def, "torch2", dynamic_batches)
+	var torch := TDSModel.load_for_def(torch_def)
+	var torch_model: Node3D
+	if dynamic_batches.has(torch):
+		var torch_xf: Transform3D = dynamic_batches[torch][Vector3i(0, 0, 0)][0]
+		torch_model = Node3D.new()
+		torch_model.transform = torch_xf
+	else:
+		torch_model = (game.world_root.get_child(game.world_root.get_child_count() - 1) as Node3D).duplicate()
+	var expected_torch_basis := Basis(Vector3.UP, PI - deg_to_rad(torch_inst.rot)).scaled(Vector3.ONE * torch_def.scale)
+	check(torch_model.transform.basis.is_equal_approx(expected_torch_basis),
+		"wall torches retain their special rotation")
+	torch_model.free()
+	game.free()
+
+	var map := Parsers.LevelMapParser.new()
+	map.parse_file("bin/level1.map")
+	var level_game := Game.new()
+	level_game.world_root = Node3D.new()
+	level_game.add_child(level_game.world_root)
+	var level_batches := {}
+	for inst: Parsers.MapInstance in map.instances:
+		if inst.is_start_pos or inst.is_light or inst.light != null or inst.model_name.to_lower().strip_edges() == "spiral":
+			continue
+		var model_def := models.get_model_by_name(inst.model_name)
+		if model_def != null and model_def.is_3ds():
+			level_game._place_3ds_instance(inst, model_def, inst.model_name.to_lower().strip_edges(), level_batches)
+	var placements := 0
+	var groups := 0
+	var surfaces_before := 0
+	var surfaces_after := 0
+	for model: TDSModel in level_batches:
+		var surface_count := 0
+		for child: MeshInstance3D in model.template.get_children():
+			surface_count += child.mesh.get_surface_count()
+		for cell: Vector3i in level_batches[model]:
+			var count: int = level_batches[model][cell].size()
+			placements += count
+			groups += 1
+			surfaces_before += count * surface_count
+			surfaces_after += surface_count
+	print("  bundled map: %d static 3DS placements in %d spatial groups; surface instances %d -> %d" %
+		[placements, groups, surfaces_before, surfaces_after])
+	check(placements > groups, "bundled map contains repeated 3DS props to batch")
+	level_game._build_static_3ds_batches(level_batches)
+	level_game.free()
+
+	for mode in ["opaque", "alpha", "additive"]:
+		var test_model := TDSModel.new()
+		var md := TDSModel.MeshData.new()
+		md.points = PackedVector3Array([Vector3.ZERO, Vector3.RIGHT, Vector3.UP])
+		md.indices = PackedInt32Array([0, 1, 2])
+		var mat := TDSModel.MatInfo.new()
+		mat.opacity = 0.5 if mode == "alpha" else 1.0
+		mat.additive = mode == "additive"
+		md.has_groups = true
+		md.materials.append(mat)
+		test_model._meshes.append(md)
+		test_model._build()
+		check(test_model.has_transparency == (mode != "opaque"),
+			"%s material is classified correctly for batching" % mode)
+		test_model.template.free()
 
 
 # ---------------------------------------------------------------------------

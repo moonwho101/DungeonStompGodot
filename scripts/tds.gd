@@ -39,6 +39,7 @@ const FLOAT_PERCENTAGE := 0x0031
 var template: Node3D = null
 var local_aabb := AABB() # in template space (after the 3DS -> Y-up rotation)
 var has_geometry := false
+var has_transparency := false
 var mesh_names: PackedStringArray = PackedStringArray()
 
 static var _cache: Dictionary = {}
@@ -430,6 +431,8 @@ func _build() -> void:
 				idx.append(ib)
 			if idx.is_empty():
 				continue
+			if mat != null and (mat.additive or mat.opacity < 1.0):
+				has_transparency = true
 			var arrays := []
 			arrays.resize(Mesh.ARRAY_MAX)
 			arrays[Mesh.ARRAY_VERTEX] = pos

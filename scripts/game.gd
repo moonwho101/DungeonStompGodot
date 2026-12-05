@@ -978,6 +978,7 @@ func _build_game_world(override_map_text: String) -> void:
 			object_id_by_name[nm] = id
 
 	var static_chunks := {} # chunk key -> {tex alias -> [positions, normals, uvs]}
+	var static_3ds := {} # model -> cell -> placement transforms
 	var door_builds: Array = [] # [door dict, PackedVector3Array world triangle corners]
 	built_object_count = 0
 	light_count = 0
@@ -1003,7 +1004,7 @@ func _build_game_world(override_map_text: String) -> void:
 			var def := model_list.get_model_by_name(inst.model_name)
 			if def != null:
 				if def.is_3ds():
-					if _place_3ds_instance(inst, def, clean_model):
+					if _place_3ds_instance(inst, def, clean_model, static_3ds):
 						continue
 				elif def.is_md2():
 					if _place_md2_instance(inst, def):
@@ -1039,6 +1040,7 @@ func _build_game_world(override_map_text: String) -> void:
 		world_root.add_child(mi)
 		add_level_object(mi, aabb.get_center(), aabb.size.length() * 0.5)
 
+	_build_static_3ds_batches(static_3ds)
 	collision.build_grid()
 	collision.index_actors(monsters)
 
@@ -1151,19 +1153,16 @@ func add_pickup(node: Node3D, pos: Vector3, name: String, def: Dictionary) -> vo
 		level_pickup_count += 1
 
 
-func _place_3ds_instance(inst: Parsers.MapInstance, def: Parsers.ModelDef, clean_model: String) -> bool:
+func _place_3ds_instance(inst: Parsers.MapInstance, def: Parsers.ModelDef, clean_model: String, static_3ds: Dictionary) -> bool:
 	var tds := TDSModel.load_for_def(def)
 	if tds == null:
 		return false
-	var model := tds.instantiate()
 	var s := def.scale
-	model.scale = Vector3(s, s, s)
-	model.position = Vector3(inst.x, inst.y + 50.0, inst.z)
+	var pos := Vector3(inst.x, inst.y + 50.0, inst.z)
 	var angle := deg_to_rad(inst.rot)
 	# Wall torches use the level-geometry rotation direction, so only they need the angle negated.
-	model.rotation.y = (-angle + PI) if clean_model == "torch2" else angle
-	world_root.add_child(model)
-	add_level_object(model, model.position)
+	var rotation_y := (-angle + PI) if clean_model == "torch2" else angle
+	var xf := Transform3D(Basis(Vector3.UP, rotation_y).scaled(Vector3(s, s, s)), pos)
 	built_object_count += 1
 
 	var pdef := get_pickup_definition(def.name)
@@ -1179,19 +1178,66 @@ func _place_3ds_instance(inst: Parsers.MapInstance, def: Parsers.ModelDef, clean
 				pdef = get_pickup_definition(mn)
 				if not pdef.is_empty():
 					break
-	if not pdef.is_empty():
-		add_pickup(model, model.position, def.name if def.name != "" else (inst.model_name if inst.model_name != "" else inst.name), pdef)
+	var cname := (def.name if def.name != "" else inst.model_name).to_lower().strip_edges()
+	var open_name: String = OPENABLE_CONTAINERS.get(cname.trim_suffix(".3ds"), "")
+	if pdef.is_empty() and open_name == "" and not tds.has_transparency and tds.has_geometry:
+		var cell := Vector3i(floori(pos.x / STATIC_CHUNK_SIZE), floori(pos.y / STATIC_CHUNK_SIZE), floori(pos.z / STATIC_CHUNK_SIZE))
+		if not static_3ds.has(tds):
+			static_3ds[tds] = {}
+		var cells: Dictionary = static_3ds[tds]
+		if not cells.has(cell):
+			cells[cell] = []
+		cells[cell].append(xf)
+		var static_box := tds.world_box(xf)
+		if not static_box.is_empty() and cname != "circle" and cname != "spiral":
+			collision.boxes.append(static_box)
 		return true
 
-	var cname := (def.name if def.name != "" else inst.model_name).to_lower().strip_edges()
-	var box := tds.world_box(model.transform)
+	var model := tds.instantiate()
+	model.transform = xf
+	world_root.add_child(model)
+	add_level_object(model, pos)
+	if not pdef.is_empty():
+		add_pickup(model, pos, def.name if def.name != "" else (inst.model_name if inst.model_name != "" else inst.name), pdef)
+		return true
+
+	var box := tds.world_box(xf)
 	if not box.is_empty() and cname != "circle" and cname != "spiral":
 		collision.boxes.append(box)
-	var open_name: String = OPENABLE_CONTAINERS.get(cname.trim_suffix(".3ds"), "")
 	if open_name != "":
-		chests.append({"model": model, "open_model_name": open_name, "position": model.position, "rotation_y": angle,
+		chests.append({"model": model, "open_model_name": open_name, "position": pos, "rotation_y": angle,
 			"scale": s, "is_open": false, "box": box})
 	return true
+
+
+func _build_static_3ds_batches(batches: Dictionary) -> void:
+	for tds: TDSModel in batches:
+		var cells: Dictionary = batches[tds]
+		for cell: Vector3i in cells:
+			var transforms: Array = cells[cell]
+			if transforms.size() == 1:
+				var model := tds.instantiate()
+				model.transform = transforms[0]
+				world_root.add_child(model)
+				add_level_object(model, model.position)
+				continue
+			var group := Node3D.new()
+			group.name = "Static3DSBatch"
+			for child: MeshInstance3D in tds.template.get_children():
+				var mm := MultiMesh.new()
+				mm.transform_format = MultiMesh.TRANSFORM_3D
+				mm.mesh = child.mesh
+				mm.instance_count = transforms.size()
+				for i in transforms.size():
+					mm.set_instance_transform(i, transforms[i] * child.transform)
+				var instance := MultiMeshInstance3D.new()
+				instance.multimesh = mm
+				group.add_child(instance)
+			world_root.add_child(group)
+			var bounds := AABB(transforms[0].origin, Vector3.ZERO)
+			for xf: Transform3D in transforms:
+				bounds = bounds.expand(xf.origin)
+			add_level_object(group, bounds.get_center(), bounds.size.length() * 0.5)
 
 
 func _place_md2_instance(inst: Parsers.MapInstance, def: Parsers.ModelDef) -> bool:
