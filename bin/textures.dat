@@ -1826,6 +1826,11 @@ Alias  602   e2           OPAQUE  WHOLE  default
 AddTexture  ..\Assets\c07.jpg
 Alias  603   c07           OPAQUE  WHOLE  default
 
+AddTexture  ..\Assets\slith.jpg
+Alias  604   slith           OPAQUE  WHOLE  monster
+
+AddTexture  ..\Assets\weaponslith.jpg
+Alias  605   weaponslith           OPAQUE  WHOLE  monsterweapon
 
 END_FILE
 
