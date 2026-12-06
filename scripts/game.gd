@@ -2429,7 +2429,7 @@ func open_chest(chest: Dictionary, restoring: bool = false) -> void:
 					chest.box = new_box
 	if restoring:
 		return
-	audio.play_sound("topen.wav", 0.8)
+	audio.play_sound("creak1.wav", 0.8)
 	chest.position = chest.position + Vector3(0, 40, 0)
 	drop_treasure(chest.position, true)
 
