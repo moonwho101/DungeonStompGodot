@@ -115,4 +115,9 @@ WAV	slithdeath	..\sounds\slithdeath.wav
 WAV	slithpain	..\sounds\slithpain.wav
 WAV	slithattack	..\sounds\slithattack.wav
 WAV	slithyell	..\sounds\slithyell.wav
+WAV	xenoiddeath	..\sounds\xenoiddeath.wav
+WAV	xenoidpain	..\sounds\xenoidpain.wav
+WAV	xenoidattack    ..\sounds\xenoidattack.wav
+WAV	xenoidyell	..\sounds\xenoidyell.wav
+
 END_FILE
