@@ -105,7 +105,7 @@ static var CONFIGS := {
 	# (regenPerSec once it has gone regenDelay seconds without being hit).
 	"SLITH": {"painSound": "slithpain.wav", "deathSound": "slithdeath.wav", "weaponSound": "slithattack.wav", "yellSound": "slithyell.wav", "sound": "slithyell.wav", "moveSpeed": 180.0 * SPEED_MULT, "aggroRadius": 1000.0, "damage": 26, "maxHealth": 42, "bloodColor": 0x3f9a1c, "regenPerSec": 3.0, "regenDelay": 3.0, 	"personality": "BRUTE",
 		"barks": ["Ssssmash!", "Your bonesss will crack!", "Hssss... fresh meat!", "The deep belongsss to Slith!"]},
-	"XENOID": {"painSound": "xenoidpain.wav", "deathSound": "xenoiddeath.wav", "weaponSound": "xenoidattack.wav", "yellSound": "xenoidyell.wav", "sound": "xenoidyell.wav", "moveSpeed": 210.0 * SPEED_MULT, "aggroRadius": 1000.0, "damage": 22, "maxHealth": 35, "bloodColor": 0x9cae32, "personality": "CUNNING",
+	"XENOID": {"painSound": "xenoidpain.wav", "deathSound": "xenoiddeath.wav", "weaponSound": "xenoidattack.wav", "yellSound": "xenoidyell.wav", "sound": "xenoidyell.wav", "moveSpeed": 210.0 * SPEED_MULT, "aggroRadius": 1000.0, "damage": 22, "maxHealth": 35, "bloodColor": 0x9cae32, "canCastSpells": true, "spellLevel": "savage", "spells": SPELLS, "attackRange": 680.0, "stopDistance": 280.0, "spellCooldown": 1.8, "personality": "CUNNING",
 		"barks": ["*chitter*", "*hiss*", "*shriek*"]},
 	"CHICKENMAN": {"painSound": "chickenmanpain.wav", "deathSound": "chickenmandeath.wav", "weaponSound": "chickenmanattack.wav", "yellSound": "chickenmanyell.wav", "sound": "chickenmanyell.wav", "moveSpeed": 110.0 * SPEED_MULT, "aggroRadius": 900.0, "damage": 36, "maxHealth": 38, "stenchColor": 0x8c9d35, "personality": "CUNNING",
 		"barks": ["*cluck*", "You smell like dinner!", "The coop is mine!"]},

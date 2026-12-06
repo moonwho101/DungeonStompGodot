@@ -1280,10 +1280,14 @@ func _monster_personality_tests() -> void:
 
 	game.monsters.clear()
 	var xenoid := _test_monster(game, model, "XENOID")
-	xenoid.state_timer = PI / 6.0
-	xenoid._weave_forward(0.1, Vector3(0, 100, 1000))
-	check(xenoid.personality == "CUNNING" and not xenoid.config.canCastSpells and absf(xenoid.position.x) > 1.0,
-		"xenoid is a cunning melee predator that weaves while approaching")
+	check(xenoid.personality == "CUNNING" and xenoid.config.canCastSpells
+		and xenoid.config.spellLevel == "savage" and xenoid.config.spells == Monster.SPELLS,
+		"xenoid is a cunning major spellcaster with the full spell selection")
+	game.target = Vector3(0, 100, 50)
+	xenoid.set_state(Monster.State.ATTACK, true)
+	check(xenoid.is_melee_attack and xenoid.pending_spell == "",
+		"xenoid uses melee instead of spells at close range")
+	game.target = Vector3(0, 100, 300)
 	game.fx.texts.clear()
 	xenoid._bark("barks", 1.0)
 	check(game.fx.texts.size() == 1 and game.fx.texts[0] in Monster.CONFIGS.XENOID.barks,
@@ -1318,7 +1322,7 @@ func _spell_cadence_test() -> void:
 	game.collision.build_grid()
 	var shots: Array[int] = []
 	# Count ranged casts at a fixed range for 30 simulated seconds
-	for family in ["OKTA", "WRAITH", "NECROMANCER"]:
+	for family in ["OKTA", "WRAITH", "NECROMANCER", "XENOID"]:
 		var monster := _test_monster(game, model, family)
 		monster.config.moveSpeed = 0.0
 		monster.set_state(Monster.State.CHASE)
@@ -1327,7 +1331,9 @@ func _spell_cadence_test() -> void:
 			monster.update(1.0 / 60.0, game.target)
 		shots.append(game.shots)
 	check(shots[0] == 12 and shots[1] >= shots[0] * 1.4 and shots[2] >= shots[0] * 2.0,
-		"30-second ranged casts: basic %d, heavy %d, savage %d" % shots)
+		"30-second ranged casts: basic %d, heavy %d, savage %d" % [shots[0], shots[1], shots[2]])
+	check(shots[3] >= shots[0] * 2.0,
+		"xenoid casts as a major spellcaster at range (%d casts in 30 seconds)" % shots[3])
 	game.world_root.free()
 	Monster.clear_shared()
 

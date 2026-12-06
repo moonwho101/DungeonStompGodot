@@ -38,7 +38,7 @@
 |---|---|
 | 🥽 **Real VR melee** | Your sword strikes only when its blade crosses a monster mid-swing. It reads the motion of your hand, not a button press. |
 | 🌐 **Plays in the browser** | WebXR runs on Quest straight from a URL. Share the link and your friends are in the dungeon without installing anything. |
-| 👹 **33 monster types** | Goblins, skeletons, mummies, wraiths, ogres, centaurs, hydras, necromancers, demonesses, dragons, and more. Deep rooms can harbor **Slith**, a regenerating lizardman brute; **Xenoid**, a fast alien predator; or **Chickenman**, a foul-smelling, slow but hard-hitting cunning hunter. |
+| 👹 **33 monster types** | Goblins, skeletons, mummies, wraiths, ogres, centaurs, hydras, necromancers, demonesses, dragons, and more. Deep rooms can harbor **Slith**, a regenerating lizardman brute; **Xenoid**, a fast alien spellcaster; or **Chickenman**, a foul-smelling, slow but hard-hitting cunning hunter. |
 | 🧠 **Monsters with personalities** | Each monster has one of 8 temperaments: **Brute, Berserker, Coward, Cunning, Show-off, Pack Leader, Drowsy, and Vigilant**. A wounded coward runs. A pack leader brings friends. Spellcasters keep their distance and fire back. |
 | 🔮 **Steel and sorcery** | Ten melee weapons, from the starting Axe to the **Super Flame Sword**, plus four spells: **Magic Missile, Fireball, Lightning, and Healing**. |
 | 🎲 **Endless dungeons** | Seeded procedural generator: pick a seed and room count, or let it roll. The same seed builds the same dungeon every time. |

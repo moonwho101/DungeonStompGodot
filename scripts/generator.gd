@@ -602,7 +602,7 @@ static func _generate_attempt(start_x: float, start_z: float, num_objects: int, 
 										if level == 0: possible_mobs = ["GOBLIN", "TENTACLE", "SKELETON2", "INSECT"]
 										elif level == 1: possible_mobs = ["OGRE", "CORPSE", "MUMMY", "WOLF", "COBRA", "OGRO", "CENTAUR", "CRAZ", "HYDRA", "OLUVE"]
 										elif level == 2: possible_mobs = ["NECROMANCER", "SORCERER", "WRAITH", "PHANTOM", "KNIGHT", "SLAVE", "SORB", "RIDER", "FULIMO"]
-										elif level == 3: possible_mobs = ["FAERIE", "BAUUL", "DEMONESS", "DRAGON", "IMP", "OKTA", "DEMON", "OKTA"]
+										elif level == 3: possible_mobs = ["FAERIE", "BAUUL", "DEMONESS", "DRAGON", "IMP", "OKTA", "DEMON"]
 										else: possible_mobs = ["SLITH", "XENOID", "CHICKENMAN"]
 										ent_type = rng.choice(possible_mobs)
 										entities.append({"type": ent_type, "name": ent_type.to_lower(), "x": wx_item,
