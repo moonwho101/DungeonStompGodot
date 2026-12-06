@@ -850,7 +850,7 @@ def _generate_attempt(start_x, start_z, num_objects_to_place, strict=True,
                                         elif level == 3:
                                             possible_mobs = ['FAERIE','BAUUL','DEMONESS','DRAGON','IMP','OKTA','DEMON','OKTA']
                                         else:
-                                            possible_mobs = ['SLITH']
+                                            possible_mobs = ['SLITH', 'XENOID', 'CHICKENMAN']
 
                                         ent_type = rng.choice(possible_mobs)
                                         name_val = ent_type.lower()

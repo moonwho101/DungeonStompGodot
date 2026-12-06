@@ -723,6 +723,40 @@ func _asset_load_tests() -> void:
 		var wav_rel := AudioManager._rel(Monster.CONFIGS.SLITH[key])
 		check(AudioManager.load_wav(FileAccess.get_file_as_bytes(DataPaths.path(wav_rel))) != null,
 			"SLITH %s decodes (%s)" % [key, wav_rel])
+	var xenoid_def := models.get_model_by_name("XENOID")
+	var xenoid_model := MD2Model.load_for_def(xenoid_def) if xenoid_def != null else null
+	var xenoid_textures := DataPaths.texture_candidates(tm.get_texture_path("xenoid"))
+	check(xenoid_def != null and xenoid_def.is_md2() and xenoid_def.monster_weapon.to_upper() == "NONE"
+		and tm.has_alias("xenoid") and not xenoid_textures.is_empty() and DataPaths.load_image(xenoid_textures[0]) != null,
+		"XENOID has its own loadable skin and no external weapon")
+	check(xenoid_model != null and xenoid_model.frame_aabbs.size() >= 198
+		and absf(xenoid_model.frame_aabb(0).position.y * xenoid_def.scale + CollisionWorld.MONSTER_FOOT_OFFSET) < 3.0,
+		"XENOID model has full animations and feet near the floor")
+	for key in ["painSound", "deathSound", "weaponSound", "yellSound"]:
+		var wav_rel := AudioManager._rel(Monster.CONFIGS.XENOID[key])
+		check(AudioManager.load_wav(FileAccess.get_file_as_bytes(DataPaths.path(wav_rel))) != null,
+			"XENOID %s decodes (%s)" % [key, wav_rel])
+	var xenoid_level := Parsers.LevelMapParser.new()
+	xenoid_level.parse_file("tests/levels/xenoid_lair.map")
+	check(xenoid_level.instances.any(func(inst): return inst.model_name == "XENOID" and inst.light == null),
+		"XENOID test level keeps monster separate from light")
+	var chicken_def := models.get_model_by_name("CHICKENMAN")
+	var chicken_model := MD2Model.load_for_def(chicken_def) if chicken_def != null else null
+	var chicken_textures := DataPaths.texture_candidates(tm.get_texture_path("chickenman"))
+	check(chicken_def != null and chicken_def.is_md2() and chicken_def.monster_weapon.to_upper() == "NONE"
+		and tm.has_alias("chickenman") and not chicken_textures.is_empty() and DataPaths.load_image(chicken_textures[0]) != null,
+		"CHICKENMAN has a loadable skin and no external weapon")
+	check(chicken_model != null and chicken_model.frame_aabbs.size() >= 198
+		and absf(chicken_model.frame_aabb(0).position.y * chicken_def.scale + CollisionWorld.MONSTER_FOOT_OFFSET) < 3.0,
+		"CHICKENMAN model has full animations and feet near the floor")
+	for key in ["painSound", "deathSound", "weaponSound", "yellSound"]:
+		var wav_rel := AudioManager._rel(Monster.CONFIGS.CHICKENMAN[key])
+		check(AudioManager.load_wav(FileAccess.get_file_as_bytes(DataPaths.path(wav_rel))) != null,
+			"CHICKENMAN %s decodes (%s)" % [key, wav_rel])
+	var chicken_level := Parsers.LevelMapParser.new()
+	chicken_level.parse_file("tests/levels/chickenman_lair.map")
+	check(chicken_level.instances.any(func(inst): return inst.model_name == "CHICKENMAN" and inst.light == null),
+		"CHICKENMAN test level keeps monster separate from light")
 
 	var level := Parsers.LevelMapParser.new()
 	level.parse_file("bin/level1.map")
@@ -929,10 +963,11 @@ class QuietAudio:
 class QuietEffects:
 	extends RefCounted
 	var texts: Array[String] = []
+	var particles := 0
 
 	func emit_particle(_x: float, _y: float, _z: float, _vx: float, _vy: float, _vz: float,
 			_color: int, _size: float, _life: float) -> void:
-		pass
+		particles += 1
 
 	func create_floating_text(text: String, _pos: Vector3, _css: String = "") -> void:
 		texts.append(text)
@@ -1244,6 +1279,29 @@ func _monster_personality_tests() -> void:
 		"slith barks use its family lines instead of the generic brute ones")
 
 	game.monsters.clear()
+	var xenoid := _test_monster(game, model, "XENOID")
+	xenoid.state_timer = PI / 6.0
+	xenoid._weave_forward(0.1, Vector3(0, 100, 1000))
+	check(xenoid.personality == "CUNNING" and not xenoid.config.canCastSpells and absf(xenoid.position.x) > 1.0,
+		"xenoid is a cunning melee predator that weaves while approaching")
+	game.fx.texts.clear()
+	xenoid._bark("barks", 1.0)
+	check(game.fx.texts.size() == 1 and game.fx.texts[0] in Monster.CONFIGS.XENOID.barks,
+		"xenoid uses its own alien barks")
+
+	var chicken := _test_monster(game, model, "CHICKENMAN")
+	check(chicken.personality == "CUNNING" and not chicken.config.canCastSpells
+		and chicken.config.moveSpeed < xenoid.config.moveSpeed and chicken.config.damage > xenoid.config.damage,
+		"chickenman is a slow, hard-hitting cunning melee monster")
+	game.fx.particles = 0
+	chicken.update(0.1, Vector3(0, 100, 300))
+	check(game.fx.particles == 1, "nearby live chickenman emits stench")
+	chicken.stench_timer = 0.0
+	chicken._tick_stench(0.1, 1201.0 * 1201.0)
+	chicken.state = Monster.State.DEATH
+	chicken._tick_stench(0.1, 0.0)
+	check(game.fx.particles == 1, "chickenman emits no stench when distant or dead")
+
 	game.world_root.free()
 	Monster.clear_shared()
 

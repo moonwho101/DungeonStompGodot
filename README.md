@@ -38,7 +38,7 @@
 |---|---|
 | 🥽 **Real VR melee** | Your sword strikes only when its blade crosses a monster mid-swing. It reads the motion of your hand, not a button press. |
 | 🌐 **Plays in the browser** | WebXR runs on Quest straight from a URL. Share the link and your friends are in the dungeon without installing anything. |
-| 👹 **31 monster types** | Goblins, skeletons, mummies, wraiths, ogres, centaurs, hydras, necromancers, demonesses, dragons, and more. Deeper levels bring nastier creatures, down to the deepest level's **Slith**: a green-blooded lizardman brute whose scales regenerate if you back off. |
+| 👹 **33 monster types** | Goblins, skeletons, mummies, wraiths, ogres, centaurs, hydras, necromancers, demonesses, dragons, and more. Deep rooms can harbor **Slith**, a regenerating lizardman brute; **Xenoid**, a fast alien predator; or **Chickenman**, a foul-smelling, slow but hard-hitting cunning hunter. |
 | 🧠 **Monsters with personalities** | Each monster has one of 8 temperaments: **Brute, Berserker, Coward, Cunning, Show-off, Pack Leader, Drowsy, and Vigilant**. A wounded coward runs. A pack leader brings friends. Spellcasters keep their distance and fire back. |
 | 🔮 **Steel and sorcery** | Ten melee weapons, from the starting Axe to the **Super Flame Sword**, plus four spells: **Magic Missile, Fireball, Lightning, and Healing**. |
 | 🎲 **Endless dungeons** | Seeded procedural generator: pick a seed and room count, or let it roll. The same seed builds the same dungeon every time. |
@@ -224,6 +224,8 @@ godot --xr-mode off --path . -- --no-xr --test-level=long_corridor --autostart -
 |---|---|
 | [long_corridor](tests/levels/long_corridor.map) | One straight ~14,000-unit corridor with an open far end, no monsters or items. Shows how distant geometry, fog, and the sky meet. |
 | [slith_lair](tests/levels/slith_lair.map) | A short lit corridor with one Slith. Check its model, weapon, and health bar with `--calm --pos=0,110,380 --rot=180,-8`. |
+| [xenoid_lair](tests/levels/xenoid_lair.map) | A lit corridor with one Xenoid. Check its skin and health bar with `--calm --pos=0,128,100 --rot=180,0`. |
+| [chickenman_lair](tests/levels/chickenman_lair.map) | A lit corridor with one Chickenman. Check its skin, stench, and health bar with `--calm --pos=0,128,100 --rot=180,0`. |
 
 ---
 

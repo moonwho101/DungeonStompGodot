@@ -105,12 +105,16 @@ static var CONFIGS := {
 	# (regenPerSec once it has gone regenDelay seconds without being hit).
 	"SLITH": {"painSound": "slithpain.wav", "deathSound": "slithdeath.wav", "weaponSound": "slithattack.wav", "yellSound": "slithyell.wav", "sound": "slithyell.wav", "moveSpeed": 180.0 * SPEED_MULT, "aggroRadius": 1000.0, "damage": 26, "maxHealth": 42, "bloodColor": 0x3f9a1c, "regenPerSec": 3.0, "regenDelay": 3.0, 	"personality": "BRUTE",
 		"barks": ["Ssssmash!", "Your bonesss will crack!", "Hssss... fresh meat!", "The deep belongsss to Slith!"]},
+	"XENOID": {"painSound": "xenoidpain.wav", "deathSound": "xenoiddeath.wav", "weaponSound": "xenoidattack.wav", "yellSound": "xenoidyell.wav", "sound": "xenoidyell.wav", "moveSpeed": 210.0 * SPEED_MULT, "aggroRadius": 1000.0, "damage": 22, "maxHealth": 35, "bloodColor": 0x9cae32, "personality": "CUNNING",
+		"barks": ["*chitter*", "*hiss*", "*shriek*"]},
+	"CHICKENMAN": {"painSound": "chickenmanpain.wav", "deathSound": "chickenmandeath.wav", "weaponSound": "chickenmanattack.wav", "yellSound": "chickenmanyell.wav", "sound": "chickenmanyell.wav", "moveSpeed": 110.0 * SPEED_MULT, "aggroRadius": 900.0, "damage": 36, "maxHealth": 38, "stenchColor": 0x8c9d35, "personality": "CUNNING",
+		"barks": ["*cluck*", "You smell like dinner!", "The coop is mine!"]},
 }
 
 # Order matters for substring matching, so keep the browser's key order.
 const CONFIG_ORDER := ["KNIGHT", "GOBLIN", "BAUUL", "CORPSE", "SORCERER", "TENTACLE", "WRAITH", "OGRE", "PHANTOM",
 	"OGRO", "SKELETON2", "DEMONESS", "FAERIE", "SLAVE", "WOLF", "INSECT", "OLUVE", "MUMMY", "HYDRA", "NECROMANCER",
-	"IMP", "DEMON", "FULIMO", "COBRA", "DRAGON", "CENTAUR", "CRAZ", "RIDER", "OKTA", "SORB", "SLITH"]
+	"IMP", "DEMON", "FULIMO", "COBRA", "DRAGON", "CENTAUR", "CRAZ", "RIDER", "OKTA", "SORB", "SLITH", "XENOID", "CHICKENMAN"]
 
 const HEALTH_BAR_SHADER := """
 shader_type spatial;
@@ -210,6 +214,7 @@ var enraged := false
 var has_fled := false
 var attack_cooldown_scale := 1.0
 var regen_delay := 0.0
+var stench_timer := 0.0
 var _base_config: Dictionary
 var _slot_frames := PackedInt32Array([0, 0, 0, 0])
 var _slot_weights := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
@@ -590,6 +595,17 @@ func _tick_ambient_noise(dt: float, dist: float) -> void:
 		_play_noise(dist)
 
 
+func _tick_stench(dt: float, dist_sq: float) -> void:
+	if not config.has("stenchColor") or state == State.DEATH or dist_sq > 1200.0 * 1200.0:
+		return
+	stench_timer -= dt
+	if stench_timer <= 0.0:
+		stench_timer = 0.6
+		game.fx.emit_particle(position.x + randf_range(-20.0, 20.0), position.y + randf_range(0.0, 35.0),
+			position.z + randf_range(-20.0, 20.0), randf_range(-5.0, 5.0), 25.0, randf_range(-5.0, 5.0),
+			config.stenchColor, 9.0, 0.8)
+
+
 ## Returns true when the monster is using its locomotion animation rather than gesturing.
 func _active_animation(locomotion: Dictionary, dt: float, dist: float) -> bool:
 	if not current_anim.loop and current_anim.name in GESTURES and not anim_complete:
@@ -624,6 +640,7 @@ func update(delta: float, player_pos: Vector3) -> void:
 	var dx := player_pos.x - position.x
 	var dz := player_pos.z - position.z
 	var dist_sq := dx * dx + dz * dz
+	_tick_stench(dt, dist_sq)
 
 	if hp_bar != null:
 		if state == State.DEATH or dist_sq > HP_BAR_DISTANCE_SQ:

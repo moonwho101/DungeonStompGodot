@@ -119,5 +119,8 @@ WAV	xenoiddeath	..\sounds\xenoiddeath.wav
 WAV	xenoidpain	..\sounds\xenoidpain.wav
 WAV	xenoidattack    ..\sounds\xenoidattack.wav
 WAV	xenoidyell	..\sounds\xenoidyell.wav
-
+WAV	chickenmandeath	..\sounds\chickenmandeath.wav
+WAV	chickenmanpain	..\sounds\chickenmanpain.wav
+WAV	chickenmanattack    ..\sounds\chickenmanattack.wav
+WAV	chickenmanyell	..\sounds\chickenmanyell.wav
 END_FILE

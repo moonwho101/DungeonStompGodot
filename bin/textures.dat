@@ -1838,6 +1838,12 @@ Alias  606   slith_nm           OPAQUE  WHOLE  monster
 AddTexture  ..\Assets\weaponslith_nm.jpg
 Alias  607   weaponslith_nm           OPAQUE  WHOLE  monster
 
+AddTexture  ..\Assets\xeno.jpg
+Alias  608   xenoid           OPAQUE  WHOLE  monster
+
+AddTexture  ..\Assets\chickenman.jpg
+Alias  609   chickenman           OPAQUE  WHOLE  monster
+
 END_FILE
 
 ** EVERYTHING BELOW "END_FILE" IS IGNORED **
