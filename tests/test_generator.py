@@ -142,7 +142,7 @@ class WeaponProgressionTests(unittest.TestCase):
                     self.assertGreater(upgrades, 850)
                     self.assertLess(upgrades, 1150)
                 self.assertEqual(sum(counts[weapon] for weapon in generator.WEAPON_TIERS[tier]) + upgrades, 10000)
-                expected_repeats = 2000 if tier == 2 else 1800
+                expected_repeats = 2000 if tier == len(generator.WEAPON_TIERS) - 1 else 1800
                 self.assertLess(abs(counts[previous] - expected_repeats), 200)
 
     def test_weapon_frequency_scales_with_unlocks(self):

@@ -153,7 +153,7 @@ PLAYER		124 3DS  MODEL_ID 149  ..\Assets\block01.3ds		TEX -1  POS 635 13 720  AN
 PLAYER		125 3DS  MODEL_ID 150  ..\Assets\block02.3ds		TEX -1  POS 635 13 720  ANGLE 0	SCALE 1.00   NO_EXTERNAL_WEP	monster1.snd	AC 10	HD 5	d 1d8 THACO 19	block02	10	NONE
 YOURGUN		25 MD2  MODEL_ID 151 ..\Assets\weaponfaerie.md2	TEX weaponfaerie  POS 0 0 0	   ANGLE 0	SCALE 2.00	D 1d12	A 5	D 5	weaponfaerie	0
 PLAYER		126 MD2  MODEL_ID 152  ..\Assets\slith.md2	TEX slith  POS 635 13 720  ANGLE 0	SCALE 2.00   NO_EXTERNAL_WEP	monstersorb.snd	AC 2	HD 11	d 1d10 THACO 9	slith	29	weaponslith
-YOURGUN		26 MD2 	MODEL_ID 123 ..\Assets\weaponslith.md2	TEX weaponslith  POS 0 0 0	   ANGLE 0	SCALE 2.00	D 1d12	A 5	D 5	weaponslith	0
+YOURGUN		26 MD2 	MODEL_ID 153 ..\Assets\weaponslith.md2	TEX weaponslith  POS 0 0 0	   ANGLE 0	SCALE 2.00	D 1d12	A 5	D 5	weaponslith	0
 END_FILE
 
 

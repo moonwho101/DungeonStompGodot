@@ -1832,6 +1832,12 @@ Alias  604   slith           OPAQUE  WHOLE  monster
 AddTexture  ..\Assets\weaponslith.jpg
 Alias  605   weaponslith           OPAQUE  WHOLE  monsterweapon
 
+AddTexture  ..\Assets\slith_nm.jpg
+Alias  606   slith_nm           OPAQUE  WHOLE  monster
+
+AddTexture  ..\Assets\weaponslith_nm.jpg
+Alias  607   weaponslith_nm           OPAQUE  WHOLE  monster
+
 END_FILE
 
 ** EVERYTHING BELOW "END_FILE" IS IGNORED **

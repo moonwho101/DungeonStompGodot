@@ -714,6 +714,15 @@ func _asset_load_tests() -> void:
 		"ModelListParser: name lookup is case-insensitive")
 	check(models.get_model_by_name("") == null,
 		"ModelListParser: empty name returns null")
+	var slith_def := models.get_model_by_name("SLITH")
+	var slith_weapon := models.get_model_by_name(slith_def.monster_weapon) if slith_def != null else null
+	check(slith_def != null and slith_def.is_md2() and slith_weapon != null and slith_weapon.is_md2()
+		and models.models_by_id.get(slith_weapon.id) == slith_weapon and tm.has_alias("slith_nm"),
+		"modellist SLITH entry: md2 with its own weapon id and normal map")
+	for key in ["painSound", "deathSound", "weaponSound", "yellSound"]:
+		var wav_rel := AudioManager._rel(Monster.CONFIGS.SLITH[key])
+		check(AudioManager.load_wav(FileAccess.get_file_as_bytes(DataPaths.path(wav_rel))) != null,
+			"SLITH %s decodes (%s)" % [key, wav_rel])
 
 	var level := Parsers.LevelMapParser.new()
 	level.parse_file("bin/level1.map")
@@ -1214,6 +1223,25 @@ func _monster_personality_tests() -> void:
 	restored.restore_snapshot({"x": 0, "y": 50, "z": 0, "r": 0.0, "hp": 1.0, "d": 0})
 	check(restored.personality == "BERSERKER" and restored.enraged and restored.health == 1.0,
 		"restored wounded berserker is still enraged")
+
+	# Slith regenerates only after going regenDelay seconds without a hit, and hisses its own barks
+	var slith := _test_monster(game, model, "SLITH")
+	slith.set_state(Monster.State.CHASE)
+	slith.take_damage(20.0)
+	var wounded := slith.health
+	for i in 20:
+		slith.update(0.1, game.target)
+	check(slith.health == wounded, "slith does not regenerate right after being hit")
+	for i in 40:
+		slith.update(0.1, game.target)
+	check(slith.health > wounded and slith.health <= slith.config.maxHealth,
+		"slith regenerates once left alone (%.1f -> %.1f)" % [wounded, slith.health])
+	slith.set_state(Monster.State.IDLE, true)
+	game.fx.texts.clear()
+	for i in 20:
+		slith._bark("barks", 1.0)
+	check(game.fx.texts.size() == 20 and game.fx.texts.all(func(t): return t in Monster.CONFIGS.SLITH.barks),
+		"slith barks use its family lines instead of the generic brute ones")
 
 	game.monsters.clear()
 	game.world_root.free()

@@ -12,6 +12,7 @@ const WEAPON_TIERS := [
 	["BASTARDSWORD", "FLAMESWORD", "BATTLEAXE"],
 	["ICESWORD", "LIGHTNINGSWORD", "MORNINGSTAR"],
 	["SPLITSWORD", "SPIKEDFLAIL", "SUPERFLAMESWORD"],
+	["SUPERFLAMESWORD"],
 ]
 const WEAPON_PROGRESSION := [
 	"FLAMESWORD", "BASTARDSWORD", "BATTLEAXE", "ICESWORD", "LIGHTNINGSWORD",
@@ -523,7 +524,7 @@ static func _generate_attempt(start_x: float, start_z: float, num_objects: int, 
 									entity_id_idx += 1
 
 								var depth := maxf(0.0, -Oy)
-								var level := mini(3, int(floor(depth / 280.0)))
+								var level := mini(4, int(floor(depth / 280.0)))
 								var d_rot: int = rng.choice([0, 45, 90, 135, 180, 225, 270, 315])
 
 								var num_items := 0
@@ -601,7 +602,8 @@ static func _generate_attempt(start_x: float, start_z: float, num_objects: int, 
 										if level == 0: possible_mobs = ["GOBLIN", "TENTACLE", "SKELETON2", "INSECT"]
 										elif level == 1: possible_mobs = ["OGRE", "CORPSE", "MUMMY", "WOLF", "COBRA", "OGRO", "CENTAUR", "CRAZ", "HYDRA", "OLUVE"]
 										elif level == 2: possible_mobs = ["NECROMANCER", "SORCERER", "WRAITH", "PHANTOM", "KNIGHT", "SLAVE", "SORB", "RIDER", "FULIMO"]
-										else: possible_mobs = ["FAERIE", "BAUUL", "DEMONESS", "DRAGON", "IMP", "OKTA", "DEMON", "OKTA"]
+										elif level == 3: possible_mobs = ["FAERIE", "BAUUL", "DEMONESS", "DRAGON", "IMP", "OKTA", "DEMON", "OKTA"]
+										else: possible_mobs = ["SLITH"]
 										ent_type = rng.choice(possible_mobs)
 										entities.append({"type": ent_type, "name": ent_type.to_lower(), "x": wx_item,
 											"y": Oy + 50.0 + (depth / 140.0) * 2.0, "z": wz_item, "rot": d_rot, "id": entity_id_idx, "state": 0})

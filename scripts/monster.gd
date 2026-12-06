@@ -101,12 +101,16 @@ static var CONFIGS := {
 	"RIDER": {"painSound": "fulimopain.wav", "deathSound": "fulimodie.wav", "weaponSound": "swish7.wav", "yellSound": "fulimospeak.wav", "sound": "fulimospeak.wav", "moveSpeed": 180.0 * SPEED_MULT, "aggroRadius": 900.0, "damage": 20, "maxHealth": 26, "personality": "PACK_LEADER"},
 	"OKTA": {"painSound": "fulimopain.wav", "deathSound": "fulimodie.wav", "weaponSound": "swish7.wav", "yellSound": "fulimospeak.wav", "sound": "fulimospeak.wav", "moveSpeed": 165.0 * SPEED_MULT, "aggroRadius": 850.0, "damage": 16, "maxHealth": 25, "canCastSpells": true, "spellLevel": "basic", "spells": SPELLS, "attackRange": 600.0, "stopDistance": 250.0, "spellCooldown": 1.8, "personality": "CUNNING"},
 	"SORB": {"painSound": "impact.wav", "deathSound": "sorbdie.wav", "weaponSound": "swish7.wav", "yellSound": "sorb.wav", "sound": "sorb.wav", "moveSpeed": 170.0 * SPEED_MULT, "aggroRadius": 950.0, "damage": 22, "maxHealth": 29, "canCastSpells": true, "spellLevel": "basic", "spells": SPELLS, "attackRange": 620.0, "stopDistance": 260.0, "spellCooldown": 1.8, "personality": "SHOWOFF"},
+	# Lizardman brute of the deepest level: pure melee, green blood, and scales that knit back together
+	# (regenPerSec once it has gone regenDelay seconds without being hit).
+	"SLITH": {"painSound": "slithpain.wav", "deathSound": "slithdeath.wav", "weaponSound": "slithattack.wav", "yellSound": "slithyell.wav", "sound": "slithyell.wav", "moveSpeed": 180.0 * SPEED_MULT, "aggroRadius": 1000.0, "damage": 26, "maxHealth": 42, "bloodColor": 0x3f9a1c, "regenPerSec": 3.0, "regenDelay": 3.0, 	"personality": "BRUTE",
+		"barks": ["Ssssmash!", "Your bonesss will crack!", "Hssss... fresh meat!", "The deep belongsss to Slith!"]},
 }
 
 # Order matters for substring matching, so keep the browser's key order.
 const CONFIG_ORDER := ["KNIGHT", "GOBLIN", "BAUUL", "CORPSE", "SORCERER", "TENTACLE", "WRAITH", "OGRE", "PHANTOM",
 	"OGRO", "SKELETON2", "DEMONESS", "FAERIE", "SLAVE", "WOLF", "INSECT", "OLUVE", "MUMMY", "HYDRA", "NECROMANCER",
-	"IMP", "DEMON", "FULIMO", "COBRA", "DRAGON", "CENTAUR", "CRAZ", "RIDER", "OKTA", "SORB"]
+	"IMP", "DEMON", "FULIMO", "COBRA", "DRAGON", "CENTAUR", "CRAZ", "RIDER", "OKTA", "SORB", "SLITH"]
 
 const HEALTH_BAR_SHADER := """
 shader_type spatial;
@@ -205,6 +209,7 @@ var personality := ""
 var enraged := false
 var has_fled := false
 var attack_cooldown_scale := 1.0
+var regen_delay := 0.0
 var _base_config: Dictionary
 var _slot_frames := PackedInt32Array([0, 0, 0, 0])
 var _slot_weights := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
@@ -318,7 +323,11 @@ func _bark(lines_key: String = "barks", chance: float = BARK_CHANCE) -> void:
 	if personality == "" or randf() >= chance or not game.fx.has_method("create_floating_text"):
 		return
 	var p: Dictionary = PERSONALITIES[personality]
-	var line: String = p[lines_key].pick_random() if p.has(lines_key) else lines_key
+	var line := lines_key
+	if config.get(lines_key) is Array:
+		line = config[lines_key].pick_random()
+	elif p.has(lines_key):
+		line = p[lines_key].pick_random()
 	game.fx.create_floating_text(line, position + Vector3(0, health_bar_height + 20.0, 0), p.color)
 
 
@@ -549,6 +558,22 @@ func _update_bounding_box(frame: int) -> void:
 
 # ---------------------------------------------------------------- AI
 
+## Families with regenPerSec heal once they have gone regenDelay seconds without taking a hit.
+func _tick_regen(dt: float) -> void:
+	var rate := float(config.get("regenPerSec", 0.0))
+	if rate <= 0.0 or health >= config.maxHealth:
+		return
+	if regen_delay > 0.0:
+		regen_delay -= dt
+		return
+	var before := ceilf(health)
+	health = minf(config.maxHealth, health + rate * dt)
+	if ceilf(health) != before:
+		update_health_bar()
+		game.fx.emit_particle(position.x + (randf() - 0.5) * 30.0, position.y + 20.0 + randf() * 40.0,
+			position.z + (randf() - 0.5) * 30.0, 0.0, 50.0, 0.0, config.get("bloodColor", 0x9a0a0a), 8.0, 0.6)
+
+
 func _play_noise(dist: float) -> void:
 	if dist > 1200.0:
 		return
@@ -648,6 +673,7 @@ func update(delta: float, player_pos: Vector3) -> void:
 		return
 
 	state_timer += dt
+	_tick_regen(dt)
 	if attack_cooldown > 0.0:
 		attack_cooldown = maxf(0.0, attack_cooldown - dt)
 	var target_angle := atan2(dx, dz)
@@ -892,6 +918,7 @@ func take_damage(damage: float) -> void:
 	if state == State.DEATH:
 		return
 	health -= damage
+	regen_delay = float(config.get("regenDelay", 0.0))
 	update_health_bar()
 	var dist := position.distance_to(game.player_position())
 	if health <= 0.0:
