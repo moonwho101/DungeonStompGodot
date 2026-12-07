@@ -229,4 +229,38 @@ This Godot edition keeps the original data formats where practical:
 - 3DS data provides props and scenery.
 - MIDI and WAV data provide music and sound effects.
 
+### MD2 model credits
+
+- ALPHA Werewolf — Andrew "ALPHAwolf" Gilmour
+- Bauul, Hueteotl, Winter's Faerie — Evil Bastard
+- Centaur — Scarecrow
+- Bug (Q2) — Tatey
+- Corpse — Neuralstasis
+- Demoness (Succubus) — Pascal "Firebrandt" Jurock
+- Dragon Knight, Ogro — Michael "Magarnigal" Mellor
+- Fulimo — Tim
+- Goblin — Conrad
+- Grey — RichB
+- Hellspawn — Alcor
+- Hydralisk — warlord
+- Ichabod — Adam Ward (Gixter)
+- Imp — Paul Interrante & Brad Grace
+- Insect — Joe "Ebola" Woodrell
+- Morbo/Brawn — Rowan Crawford (Sumaleth)
+- Necromancer — Raven Software
+- Necromicus — Jade Moffatt Jones
+- Ogre — Didier "The Doctor" Savanah
+- Orc — Boogieman
+- Perelith Knight — James Green
+- Phantom, Wraith — Burnt Kona
+- Purgatori — Tom Colby
+- Rider — Blake
+- Sorcerer — E. Villiers
+- Tentacle — Marcus Lutz
+- Troll — Thargar
+- Werewolf — Brian Yee
+- Chickenman — Frankie Hobbins
+- Xenoid — Dan Bickell
+- Slith — Ryan Butts & Jeramy Cooke
+
 The license is MIT. See [LICENSE](LICENSE) and the original project's [model credits](https://github.com/moonwho101/DungeonStomp#-model-credits).

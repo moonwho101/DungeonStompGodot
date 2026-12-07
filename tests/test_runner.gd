@@ -1000,13 +1000,15 @@ class QuietEffects:
 	extends RefCounted
 	var texts: Array[String] = []
 	var particles := 0
+	var last_text_position := Vector3.ZERO
 
 	func emit_particle(_x: float, _y: float, _z: float, _vx: float, _vy: float, _vz: float,
 			_color: int, _size: float, _life: float) -> void:
 		particles += 1
 
-	func create_floating_text(text: String, _pos: Vector3, _css: String = "") -> void:
+	func create_floating_text(text: String, pos: Vector3, _css: String = "") -> void:
 		texts.append(text)
+		last_text_position = pos
 
 
 class MonsterTestGame:
@@ -1313,6 +1315,8 @@ func _monster_personality_tests() -> void:
 		slith._bark("barks", 1.0)
 	check(game.fx.texts.size() == 20 and game.fx.texts.all(func(t): return t in Monster.CONFIGS.SLITH.barks),
 		"slith barks use its family lines instead of the generic brute ones")
+	check(game.fx.last_text_position.is_equal_approx(slith.position + Vector3(0, slith.health_bar_height, 0)),
+		"personality barks start lower at the monster's health bar height")
 
 	game.monsters.clear()
 	var xenoid := _test_monster(game, model, "XENOID")

@@ -333,7 +333,7 @@ func _bark(lines_key: String = "barks", chance: float = BARK_CHANCE) -> void:
 		line = config[lines_key].pick_random()
 	elif p.has(lines_key):
 		line = p[lines_key].pick_random()
-	game.fx.create_floating_text(line, position + Vector3(0, health_bar_height + 20.0, 0), p.color)
+	game.fx.create_floating_text(line, position + Vector3(0, health_bar_height, 0), p.color)
 
 
 ## Berserkers fight harder once badly hurt.
