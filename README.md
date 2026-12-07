@@ -225,6 +225,40 @@ godot --xr-mode off --path . -- --no-xr --test-level=long_corridor --autostart -
 
 This edition keeps that lineage in the files themselves. GDScript reads the [classic level data](scripts/parsers.gd), [Quake II–format MD2 characters and weapons](scripts/md2.gd), and [3D Studio props](scripts/tds.gd) at runtime. The sword you swing in VR is still the same MD2 model from two decades ago. The difference is that your hand now supplies the motion.
 
+### MD2 model creators
+
+- 🐺 ALPHA Werewolf — Andrew "ALPHAwolf" Gilmour
+- 🧚 Bauul, Hueteotl, Winter's Faerie — Evil Bastard
+- 🐎 Centaur — Scarecrow
+- 🪲 Bug (Q2) — Tatey
+- 💀 Corpse — Neuralstasis
+- 😈 Demoness (Succubus) — Pascal "Firebrandt" Jurock
+- 🐉 Dragon Knight, Ogro — Michael "Magarnigal" Mellor
+- Fulimo — Tim
+- 👺 Goblin — Conrad
+- Grey — RichB
+- Hellspawn — Alcor
+- 🐲 Hydralisk — warlord
+- Ichabod — Adam Ward (Gixter)
+- 👹 Imp — Paul Interrante & Brad Grace
+- Insect — Joe "Ebola" Woodrell
+- Morbo/Brawn — Rowan Crawford (Sumaleth)
+- 🧙 Necromancer — Raven Software
+- Necromicus — Jade Moffatt Jones
+- 🧌 Ogre — Didier "The Doctor" Savanah
+- Orc — Boogieman
+- Perelith Knight — James Green
+- 👻 Phantom, Wraith — Burnt Kona
+- Purgatori — Tom Colby
+- Rider — Blake
+- Sorcerer — E. Villiers
+- 🐙 Tentacle — Marcus Lutz
+- Troll — Thargar
+- Werewolf — Brian Yee
+- 🐔 Chickenman — Frankie Hobbins
+- 👽 Xenoid — Dan Bickell
+- 🦎 Slith — Ryan Butts & Jeramy Cooke
+
 ---
 
 <div align="center">
