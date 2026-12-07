@@ -7,6 +7,29 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class MonsterSoundTests(unittest.TestCase):
+    def test_every_monster_config_has_barks(self):
+        monster_text = (ROOT / "scripts" / "monster.gd").read_text(encoding="utf-8")
+        configs_match = re.search(
+            r"static var CONFIGS\s*:=\s*\{(?P<body>.*?)^\}",
+            monster_text,
+            re.DOTALL | re.MULTILINE,
+        )
+        self.assertIsNotNone(configs_match, "Could not find static var CONFIGS")
+
+        names = re.findall(r'^\s*"([^"]+)":\s*\{', configs_match.group("body"), re.MULTILINE)
+        missing = []
+        for index, name in enumerate(names):
+            start = configs_match.group("body").find(f'"{name}": {{')
+            next_start = (
+                configs_match.group("body").find(f'"{names[index + 1]}": {{', start + 1)
+                if index + 1 < len(names)
+                else len(configs_match.group("body"))
+            )
+            segment = configs_match.group("body")[start:next_start]
+            if '"barks":' not in segment:
+                missing.append(name)
+        self.assertEqual([], missing, f"Monster configs missing barks: {missing}")
+
     def test_config_sounds_exist_in_sounds_dat_and_on_disk(self):
         monster_text = (ROOT / "scripts" / "monster.gd").read_text(encoding="utf-8")
         configs_match = re.search(
