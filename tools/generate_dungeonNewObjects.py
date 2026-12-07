@@ -64,6 +64,7 @@ WEAPON_TIERS = (
     ('BASTARDSWORD', 'FLAMESWORD', 'BATTLEAXE'),
     ('ICESWORD', 'LIGHTNINGSWORD', 'MORNINGSTAR'),
     ('SPLITSWORD', 'SPIKEDFLAIL', 'SUPERFLAMESWORD'),
+    ('SUPERFLAMESWORD',),
 )
 WEAPON_PROGRESSION = (
     'FLAMESWORD', 'BASTARDSWORD', 'BATTLEAXE', 'ICESWORD', 'LIGHTNINGSWORD',
@@ -732,7 +733,7 @@ def _generate_attempt(start_x, start_z, num_objects_to_place, strict=True,
 
                               # --- Treasure and Monsters (depth-based scaling) ---
                                 depth = max(0.0, -Oy)
-                                level = min(3, int(depth // 280))
+                                level = min(4, int(depth // 280))
                                 d_rot = rng.choice([0, 45, 90, 135, 180, 225, 270, 315])
 
                                 # Determine how many items to spawn
@@ -846,8 +847,10 @@ def _generate_attempt(start_x, start_z, num_objects_to_place, strict=True,
                                             possible_mobs = ['OGRE','CORPSE','MUMMY','WOLF','COBRA','OGRO','CENTAUR','CRAZ','HYDRA','OLUVE']
                                         elif level == 2:
                                             possible_mobs = ['NECROMANCER','SORCERER','WRAITH','PHANTOM','KNIGHT','SLAVE','SORB','RIDER','FULIMO']
+                                        elif level == 3:
+                                            possible_mobs = ['FAERIE','BAUUL','DEMONESS','DRAGON','IMP','OKTA','DEMON']
                                         else:
-                                            possible_mobs = ['FAERIE','BAUUL','DEMONESS','DRAGON','IMP','OKTA','DEMON','OKTA']
+                                            possible_mobs = ['SLITH', 'XENOID', 'CHICKENMAN']
 
                                         ent_type = rng.choice(possible_mobs)
                                         name_val = ent_type.lower()

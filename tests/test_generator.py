@@ -57,6 +57,7 @@ class DeterministicGenerationTests(unittest.TestCase):
             {'seed': 'dungeon-\u00e9-\U0001f3f0', 'numObjectsToPlace': 150},
             {'seed': 'progression', 'numObjectsToPlace': 150, 'weaponProgression': True, 'dungeonDepth': 1},
             {'seed': 'progression', 'numObjectsToPlace': 600, 'weaponProgression': True, 'dungeonDepth': 8},
+            {'seed': '1', 'numObjectsToPlace': 600},
             {'seed': '-123', 'numObjectsToPlace': 150, 'startX': -5200.5, 'startZ': 2600.5},
             {'seed': '0', 'numObjectsToPlace': 150},
             {'seed': 'test-seed', 'numObjectsToPlace': 150},
@@ -87,8 +88,12 @@ class DeterministicGenerationTests(unittest.TestCase):
                             weapon_progression=options.get('weaponProgression', False),
                             dungeon_depth=options.get('dungeonDepth', 1),
                         )
-                        self.assertEqual((root / 'bin' / 'level1.map').read_bytes(),
-                                         (root / f'{i}.map').read_bytes())
+                        generated = (root / 'bin' / 'level1.map').read_bytes()
+                        self.assertEqual(generated, (root / f'{i}.map').read_bytes())
+                        if options['seed'] == '1' and options['numObjectsToPlace'] == 600:
+                            self.assertIn(b' XENOID xenoid ', generated)
+                            self.assertIn(b' SLITH slith ', generated)
+                            self.assertIn(b' CHICKENMAN chickenman ', generated)
 
 
 class WeaponProgressionTests(unittest.TestCase):
@@ -142,7 +147,7 @@ class WeaponProgressionTests(unittest.TestCase):
                     self.assertGreater(upgrades, 850)
                     self.assertLess(upgrades, 1150)
                 self.assertEqual(sum(counts[weapon] for weapon in generator.WEAPON_TIERS[tier]) + upgrades, 10000)
-                expected_repeats = 2000 if tier == 2 else 1800
+                expected_repeats = 2000 if tier == len(generator.WEAPON_TIERS) - 1 else 1800
                 self.assertLess(abs(counts[previous] - expected_repeats), 200)
 
     def test_weapon_frequency_scales_with_unlocks(self):

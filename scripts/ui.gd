@@ -3,6 +3,8 @@ class_name GameUI
 extends CanvasLayer
 
 const AMBER := Color("#f59e0b")
+const WEAPON_READY := Color("#4ade80")
+const SPELL_EMPTY := Color("#f87171")
 const SHOW_DEBUG_PANEL := false # top-left info panel (mode, position, depth, objects); set false to hide it
 const WEB_MENU_SCALE := 3.0 # web build only: the browser canvas is much smaller than the 4K layout, so enlarge the menu
 
@@ -480,7 +482,7 @@ func _build_hud(root: Control) -> void:
 	var xp := _bar("EXP", "PROGRESS", Color("#94a3b8"), Color("#0284c7"), Color("#38bdf8"), Color("#7dd3fc"))
 	_xp_fill = xp[0]
 	_kills_text = _badge("KILLS", "0", Color("#f43f5e"))
-	_gun_text = _badge("WEAPON", "AXE", AMBER, 13, 120)
+	_gun_text = _badge("WEAPON", "AXE", WEAPON_READY, 13, 120)
 	_set_fill(_hp_fill, _hp_cur)
 	_set_fill(_xp_fill, _xp_cur)
 
@@ -575,7 +577,7 @@ func is_hud_visible() -> bool:
 	return _hud_panel.visible
 
 
-func update_hud(stats: Dictionary, gun_text: String) -> void:
+func update_hud(stats: Dictionary, gun_text: String, weapon_ready: bool) -> void:
 	var max_hp := maxf(1.0, float(stats.maxHealth))
 	_hp_target = clampf(float(stats.health) / max_hp, 0.0, 1.0)
 	_xp_target = clampf(float(stats.xp) / maxf(1.0, float(stats.nextXp)), 0.0, 1.0)
@@ -583,6 +585,7 @@ func update_hud(stats: Dictionary, gun_text: String) -> void:
 	_level_text.text = "LVL %d" % int(stats.level)
 	_kills_text.text = str(int(stats.kills))
 	_gun_text.text = gun_text
+	_gun_text.add_theme_color_override("font_color", WEAPON_READY if weapon_ready else SPELL_EMPTY)
 
 
 func _build_loading(root: Control) -> void:

@@ -1826,6 +1826,23 @@ Alias  602   e2           OPAQUE  WHOLE  default
 AddTexture  ..\Assets\c07.jpg
 Alias  603   c07           OPAQUE  WHOLE  default
 
+AddTexture  ..\Assets\slith.jpg
+Alias  604   slith           OPAQUE  WHOLE  monster
+
+AddTexture  ..\Assets\weaponslith.jpg
+Alias  605   weaponslith           OPAQUE  WHOLE  monsterweapon
+
+AddTexture  ..\Assets\slith_nm.jpg
+Alias  606   slith_nm           OPAQUE  WHOLE  monster
+
+AddTexture  ..\Assets\weaponslith_nm.jpg
+Alias  607   weaponslith_nm           OPAQUE  WHOLE  monster
+
+AddTexture  ..\Assets\xeno.jpg
+Alias  608   xenoid           OPAQUE  WHOLE  monster
+
+AddTexture  ..\Assets\chickenman.jpg
+Alias  609   chickenman           OPAQUE  WHOLE  monster
 
 END_FILE
 

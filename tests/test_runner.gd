@@ -26,6 +26,7 @@ func _run_tests() -> void:
 	_generator_unit_tests()
 	_generator_settings_tests()
 	_weapon_pickup_tests()
+	_weapon_hud_tests()
 	_teleporter_proximity_tests()
 	_monster_config_tests()
 	_asset_load_tests()
@@ -65,6 +66,41 @@ func _sky_option_test() -> void:
 	check(game.environment.background_mode == Environment.BG_COLOR and game.environment.sky == null
 		and game.environment.fog_aerial_perspective == 0.0, "turning the sky off restores the flat background and fog")
 	game.free()
+
+
+func _weapon_hud_tests() -> void:
+	print("\n--- Weapon HUD ---")
+	var ui := GameUI.new()
+	root.add_child(ui)
+	var game := Game.new()
+	game.ui = ui
+	game.current_gun_index = Game.PLAYER_GUNS.find("AXE")
+	game.update_player_hud()
+	check(ui._gun_text.text == "AXE" and ui._gun_text.get_theme_color("font_color") == GameUI.WEAPON_READY,
+		"melee weapon is shown as ready")
+	game.current_gun_index = Game.PLAYER_GUNS.find("FIREBALL")
+	game.spell_counts["FIREBALL"] = 1
+	game.update_player_hud()
+	check(ui._gun_text.text == "FIREBALL (1)" and ui._gun_text.get_theme_color("font_color") == GameUI.WEAPON_READY,
+		"spell with charges is shown as ready")
+	game.spell_counts["FIREBALL"] = 0
+	game.update_player_hud()
+	check(ui._gun_text.text == "FIREBALL (0)" and ui._gun_text.get_theme_color("font_color") == GameUI.SPELL_EMPTY,
+		"depleted spell is shown as empty")
+	game.current_gun_index = Game.PLAYER_GUNS.find("AXE")
+	game.update_player_hud()
+	check(ui._gun_text.text == "AXE" and ui._gun_text.get_theme_color("font_color") == GameUI.WEAPON_READY,
+		"switching back to melee clears the empty state")
+	game.current_gun_index = Game.PLAYER_GUNS.find("FIREBALL")
+	game.update_player_hud()
+	check(ui._gun_text.text == "FIREBALL (0)" and ui._gun_text.get_theme_color("font_color") == GameUI.SPELL_EMPTY,
+		"switching back to a depleted spell restores the empty state")
+	game.spell_counts["FIREBALL"] = 5
+	game.update_player_hud()
+	check(ui._gun_text.text == "FIREBALL (5)" and ui._gun_text.get_theme_color("font_color") == GameUI.WEAPON_READY,
+		"replenished spell is shown as ready again")
+	game.free()
+	ui.free()
 
 
 # ---------------------------------------------------------------------------
@@ -714,6 +750,49 @@ func _asset_load_tests() -> void:
 		"ModelListParser: name lookup is case-insensitive")
 	check(models.get_model_by_name("") == null,
 		"ModelListParser: empty name returns null")
+	var slith_def := models.get_model_by_name("SLITH")
+	var slith_weapon := models.get_model_by_name(slith_def.monster_weapon) if slith_def != null else null
+	check(slith_def != null and slith_def.is_md2() and slith_weapon != null and slith_weapon.is_md2()
+		and models.models_by_id.get(slith_weapon.id) == slith_weapon and tm.has_alias("slith_nm"),
+		"modellist SLITH entry: md2 with its own weapon id and normal map")
+	for key in ["painSound", "deathSound", "weaponSound", "yellSound"]:
+		var wav_rel := AudioManager._rel(Monster.CONFIGS.SLITH[key])
+		check(AudioManager.load_wav(FileAccess.get_file_as_bytes(DataPaths.path(wav_rel))) != null,
+			"SLITH %s decodes (%s)" % [key, wav_rel])
+	var xenoid_def := models.get_model_by_name("XENOID")
+	var xenoid_model := MD2Model.load_for_def(xenoid_def) if xenoid_def != null else null
+	var xenoid_textures := DataPaths.texture_candidates(tm.get_texture_path("xenoid"))
+	check(xenoid_def != null and xenoid_def.is_md2() and xenoid_def.monster_weapon.to_upper() == "NONE"
+		and tm.has_alias("xenoid") and not xenoid_textures.is_empty() and DataPaths.load_image(xenoid_textures[0]) != null,
+		"XENOID has its own loadable skin and no external weapon")
+	check(xenoid_model != null and xenoid_model.frame_aabbs.size() >= 198
+		and absf(xenoid_model.frame_aabb(0).position.y * xenoid_def.scale + CollisionWorld.MONSTER_FOOT_OFFSET) < 3.0,
+		"XENOID model has full animations and feet near the floor")
+	for key in ["painSound", "deathSound", "weaponSound", "yellSound"]:
+		var wav_rel := AudioManager._rel(Monster.CONFIGS.XENOID[key])
+		check(AudioManager.load_wav(FileAccess.get_file_as_bytes(DataPaths.path(wav_rel))) != null,
+			"XENOID %s decodes (%s)" % [key, wav_rel])
+	var xenoid_level := Parsers.LevelMapParser.new()
+	xenoid_level.parse_file("tests/levels/xenoid_lair.map")
+	check(xenoid_level.instances.any(func(inst): return inst.model_name == "XENOID" and inst.light == null),
+		"XENOID test level keeps monster separate from light")
+	var chicken_def := models.get_model_by_name("CHICKENMAN")
+	var chicken_model := MD2Model.load_for_def(chicken_def) if chicken_def != null else null
+	var chicken_textures := DataPaths.texture_candidates(tm.get_texture_path("chickenman"))
+	check(chicken_def != null and chicken_def.is_md2() and chicken_def.monster_weapon.to_upper() == "NONE"
+		and tm.has_alias("chickenman") and not chicken_textures.is_empty() and DataPaths.load_image(chicken_textures[0]) != null,
+		"CHICKENMAN has a loadable skin and no external weapon")
+	check(chicken_model != null and chicken_model.frame_aabbs.size() >= 198
+		and absf(chicken_model.frame_aabb(0).position.y * chicken_def.scale + CollisionWorld.MONSTER_FOOT_OFFSET) < 3.0,
+		"CHICKENMAN model has full animations and feet near the floor")
+	for key in ["painSound", "deathSound", "weaponSound", "yellSound"]:
+		var wav_rel := AudioManager._rel(Monster.CONFIGS.CHICKENMAN[key])
+		check(AudioManager.load_wav(FileAccess.get_file_as_bytes(DataPaths.path(wav_rel))) != null,
+			"CHICKENMAN %s decodes (%s)" % [key, wav_rel])
+	var chicken_level := Parsers.LevelMapParser.new()
+	chicken_level.parse_file("tests/levels/chickenman_lair.map")
+	check(chicken_level.instances.any(func(inst): return inst.model_name == "CHICKENMAN" and inst.light == null),
+		"CHICKENMAN test level keeps monster separate from light")
 
 	var level := Parsers.LevelMapParser.new()
 	level.parse_file("bin/level1.map")
@@ -920,13 +999,16 @@ class QuietAudio:
 class QuietEffects:
 	extends RefCounted
 	var texts: Array[String] = []
+	var particles := 0
+	var last_text_position := Vector3.ZERO
 
 	func emit_particle(_x: float, _y: float, _z: float, _vx: float, _vy: float, _vz: float,
 			_color: int, _size: float, _life: float) -> void:
-		pass
+		particles += 1
 
-	func create_floating_text(text: String, _pos: Vector3, _css: String = "") -> void:
+	func create_floating_text(text: String, pos: Vector3, _css: String = "") -> void:
 		texts.append(text)
+		last_text_position = pos
 
 
 class MonsterTestGame:
@@ -1215,7 +1297,55 @@ func _monster_personality_tests() -> void:
 	check(restored.personality == "BERSERKER" and restored.enraged and restored.health == 1.0,
 		"restored wounded berserker is still enraged")
 
+	# Slith regenerates only after going regenDelay seconds without a hit, and hisses its own barks
+	var slith := _test_monster(game, model, "SLITH")
+	slith.set_state(Monster.State.CHASE)
+	slith.take_damage(20.0)
+	var wounded := slith.health
+	for i in 20:
+		slith.update(0.1, game.target)
+	check(slith.health == wounded, "slith does not regenerate right after being hit")
+	for i in 40:
+		slith.update(0.1, game.target)
+	check(slith.health > wounded and slith.health <= slith.config.maxHealth,
+		"slith regenerates once left alone (%.1f -> %.1f)" % [wounded, slith.health])
+	slith.set_state(Monster.State.IDLE, true)
+	game.fx.texts.clear()
+	for i in 20:
+		slith._bark("barks", 1.0)
+	check(game.fx.texts.size() == 20 and game.fx.texts.all(func(t): return t in Monster.CONFIGS.SLITH.barks),
+		"slith barks use its family lines instead of the generic brute ones")
+	check(game.fx.last_text_position.is_equal_approx(slith.position + Vector3(0, slith.health_bar_height, 0)),
+		"personality barks start lower at the monster's health bar height")
+
 	game.monsters.clear()
+	var xenoid := _test_monster(game, model, "XENOID")
+	check(xenoid.personality == "CUNNING" and xenoid.config.canCastSpells
+		and xenoid.config.spellLevel == "savage" and xenoid.config.spells == Monster.SPELLS,
+		"xenoid is a cunning major spellcaster with the full spell selection")
+	game.target = Vector3(0, 100, 50)
+	xenoid.set_state(Monster.State.ATTACK, true)
+	check(xenoid.is_melee_attack and xenoid.pending_spell == "",
+		"xenoid uses melee instead of spells at close range")
+	game.target = Vector3(0, 100, 300)
+	game.fx.texts.clear()
+	xenoid._bark("barks", 1.0)
+	check(game.fx.texts.size() == 1 and game.fx.texts[0] in Monster.CONFIGS.XENOID.barks,
+		"xenoid uses its own alien barks")
+
+	var chicken := _test_monster(game, model, "CHICKENMAN")
+	check(chicken.personality == "CUNNING" and not chicken.config.canCastSpells
+		and chicken.config.moveSpeed < xenoid.config.moveSpeed and chicken.config.damage > xenoid.config.damage,
+		"chickenman is a slow, hard-hitting cunning melee monster")
+	game.fx.particles = 0
+	chicken.update(0.1, Vector3(0, 100, 300))
+	check(game.fx.particles == 1, "nearby live chickenman emits stench")
+	chicken.stench_timer = 0.0
+	chicken._tick_stench(0.1, 1201.0 * 1201.0)
+	chicken.state = Monster.State.DEATH
+	chicken._tick_stench(0.1, 0.0)
+	check(game.fx.particles == 1, "chickenman emits no stench when distant or dead")
+
 	game.world_root.free()
 	Monster.clear_shared()
 
@@ -1232,7 +1362,7 @@ func _spell_cadence_test() -> void:
 	game.collision.build_grid()
 	var shots: Array[int] = []
 	# Count ranged casts at a fixed range for 30 simulated seconds
-	for family in ["OKTA", "WRAITH", "NECROMANCER"]:
+	for family in ["OKTA", "WRAITH", "NECROMANCER", "XENOID"]:
 		var monster := _test_monster(game, model, family)
 		monster.config.moveSpeed = 0.0
 		monster.set_state(Monster.State.CHASE)
@@ -1241,7 +1371,9 @@ func _spell_cadence_test() -> void:
 			monster.update(1.0 / 60.0, game.target)
 		shots.append(game.shots)
 	check(shots[0] == 12 and shots[1] >= shots[0] * 1.4 and shots[2] >= shots[0] * 2.0,
-		"30-second ranged casts: basic %d, heavy %d, savage %d" % shots)
+		"30-second ranged casts: basic %d, heavy %d, savage %d" % [shots[0], shots[1], shots[2]])
+	check(shots[3] >= shots[0] * 2.0,
+		"xenoid casts as a major spellcaster at range (%d casts in 30 seconds)" % shots[3])
 	game.world_root.free()
 	Monster.clear_shared()
 

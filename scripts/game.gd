@@ -1839,7 +1839,7 @@ func current_gun_name() -> String:
 func update_player_hud() -> void:
 	var gun := current_gun_name()
 	var gun_text := "%s (%d)" % [gun, spell_counts[gun]] if spell_counts.has(gun) else gun
-	ui.update_hud(player_stats, gun_text)
+	ui.update_hud(player_stats, gun_text, not spell_counts.has(gun) or spell_counts[gun] > 0)
 
 
 # ---------------------------------------------------------------- Weapons

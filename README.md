@@ -1,171 +1,100 @@
-<div align="center">
+# Dungeon Stomp
 
-# ⚔️ DUNGEON STOMP ⚔️
+**Dungeon Stomp** is a first-person VR dungeon crawler originally written in C++ and DirectX 7 in 2001. This edition rebuilds the classic game in **Godot 4.7.2** for Quest, WebXR, and Windows.
 
-### Swing a sword. Hurl a fireball. Hear the monster before you see it.
-**A first-person VR dungeon crawler for your browser, Meta Quest 3, and PC.**
+[Play in the browser](https://moonwho101.github.io/DungeonStompGodot/)
+· [Install from SideQuest](https://sidequestvr.com/app/64231/dungeon-stomp)
+· [Three.js edition](https://github.com/moonwho101/DungeonStompThreejs)
 
-## 🔥 [▶ PLAY NOW IN WEBXR — FREE, IN YOUR BROWSER](https://moonwho101.github.io/DungeonStompGodot/) 🔥
+<p align="center">
+  <img src="verification/screenshots/s12.png" alt="Dungeon Stomp screenshot" width="720">
+</p>
 
-**No download. No sideloading. No account.** Open the link in **Meta Quest Browser**, press **Enter VR**, and descend.
+## Overview
 
-### 🥽 [Now available on SideQuest for Meta Quest](https://sidequestvr.com/app/64231/dungeon-stomp)
+- Hand-tracked sword combat in VR
+- 33 monster types, including Slith, Xenoid, and Chickenman
+- Eight monster personalities that affect behavior
+- 10 melee weapons and four spells
+- Procedural dungeons with repeatable seeded generation
+- Positional audio, loot, potions, XP, and character progression
+- Persistent saves for gear, doors, loot, monster deaths, and stats
+- Desktop, PCVR, native Quest, and browser/WebXR builds
 
-### 🧊 [Also play the Three.js version in your browser](https://moonwho101.github.io/DungeonStompThreejs/) · [source code](https://github.com/moonwho101/DungeonStompThreejs)
+## Play
 
-[![Play WebXR](https://img.shields.io/badge/%E2%96%B6%20PLAY-WebXR%20in%20Browser-ff3b30?style=for-the-badge)](https://moonwho101.github.io/DungeonStompGodot/)
-[![SideQuest](https://img.shields.io/badge/SideQuest-Get%20it%20on%20Quest-ff6f00?style=for-the-badge&logo=meta&logoColor=white)](https://sidequestvr.com/app/64231/dungeon-stomp)
-[![Meta Quest 3](https://img.shields.io/badge/Meta%20Quest%203-Native%20APK-1c1e20?style=for-the-badge&logo=meta&logoColor=white)](#-meta-quest-3--native-apk)
-[![Windows](https://img.shields.io/badge/Windows-Desktop%20%2B%20PCVR-0078d4?style=for-the-badge&logo=windows&logoColor=white)](#-windows-desktop--pcvr)
-[![Godot 4.7.2](https://img.shields.io/badge/Godot-4.7.2-478cbf?style=for-the-badge&logo=godotengine&logoColor=white)](https://godotengine.org)
-[![MIT License](https://img.shields.io/badge/License-MIT-22c55e?style=for-the-badge)](LICENSE)
+### WebXR
 
-![Dungeon Stomp key art: a skeleton warrior advancing down a torch-lit stone corridor](verification/screenshots/s12.png)
+Open [the live WebXR build](https://moonwho101.github.io/DungeonStompGodot/) in Meta Quest Browser:
 
-**[Features](#%EF%B8%8F-why-youll-want-to-play-it)** · **[WebXR](#-webxr--play-in-the-browser)** · **[Quest 3](#-meta-quest-3--native-apk)** · **[Windows](#%EF%B8%8F-windows-desktop--pcvr)** · **[Project tour](#-project-tour)** · **[History](#-from-directx-7-to-a-tracked-sword)**
+1. Wait for the game to load.
+2. Press **Enter VR**.
+3. Approve the immersive-session prompt.
 
-</div>
+The same page is also playable as a flat-screen keyboard-and-mouse game.
 
-> *You hear a sorcerer muttering around the corner. A goblin's cackle echoes from the left, exactly where it's standing. You raise your hand and ready a Fireball for the far end of the hall... or close the distance and swing.*
+The Web export uses Godot's Compatibility renderer and the `DungeonStomp` export preset. Rebuild it with:
 
-**Dungeon Stomp** is [Mark Longo](https://github.com/moonwho101)'s first-person dungeon crawler, first written in C++ and DirectX 7 in 2001 and rebuilt from the ground up in **Godot 4**. The classic monsters, maps, and sounds now share the dungeon with procedurally generated levels, monsters with personalities, 3D positional audio, and **a sword that follows your actual hand**.
+```powershell
+godot --headless --path . --xr-mode off --export-release "DungeonStomp" docs/index.html
+```
 
----
+Web builds include sound effects but not MIDI music. The web PCK is kept below GitHub Pages' 100 MB limit, and the GitHub Pages deployment uses HTTPS.
 
-## 🗡️ Why you'll want to play it
+### Meta Quest 3
 
-| | |
+Install [the SideQuest release](https://sidequestvr.com/app/64231/dungeon-stomp), or export and sideload the Android build yourself.
+
+| Control | Action |
 |---|---|
-| 🥽 **Real VR melee** | Your sword strikes only when its blade crosses a monster mid-swing. It reads the motion of your hand, not a button press. |
-| 🌐 **Plays in the browser** | WebXR runs on Quest straight from a URL. Share the link and your friends are in the dungeon without installing anything. |
-| 👹 **30 monster types** | Goblins, skeletons, mummies, wraiths, ogres, centaurs, hydras, necromancers, demonesses, dragons, and more. Deeper levels bring nastier creatures. |
-| 🧠 **Monsters with personalities** | Each monster has one of 8 temperaments: **Brute, Berserker, Coward, Cunning, Show-off, Pack Leader, Drowsy, and Vigilant**. A wounded coward runs. A pack leader brings friends. Spellcasters keep their distance and fire back. |
-| 🔮 **Steel and sorcery** | Ten melee weapons, from the starting Axe to the **Super Flame Sword**, plus four spells: **Magic Missile, Fireball, Lightning, and Healing**. |
-| 🎲 **Endless dungeons** | Seeded procedural generator: pick a seed and room count, or let it roll. The same seed builds the same dungeon every time. |
-| 🔊 **Hear them first** | Positional audio tells you where every growl, footstep, and spell is coming from. |
-| 📈 **RPG progression** | Loot chests and barrels, drink potions, collect goblets, scrolls, and spellbooks, earn XP, and level up for more max HP. |
-| 💾 **Pick up where you left off** | **Resume** restores your stats, gear, opened doors, looted chests, and slain monsters. |
-
----
-
-## 🏰 Your first descent
-
-1. **Explore.** Start a new game, or open the **Dungeon Generator** and pick a seed and room count. Check side rooms for chests and listen before you open the next door.
-2. **Fight and loot.** Use an axe or sword up close, and switch to Magic Missile, Fireball, or Lightning at range. Watch how enemies react. Drink potions, eat cheese, and hunt for the mushroom that fully restores your health.
-3. **Find the portal.** The blue arrow on the radar minimap points to the exit. When it becomes a pulsing target, you're close. Step through to descend, where the monsters get meaner.
-
-Generator settings are saved as you change them, even if you don't press **Generate Dungeon**. Enter a seed with the keyboard or use **Number Pad** with VR controllers; clear it for random generation. They apply to new games and subsequent generated levels; a custom `bin/level99.map`, if present, still overrides normal generation. **Weapon Progression** is off by default.
-
-**Repeatable seeds:** [the Python generator](tools/generate_dungeonNewObjects.py) and [the game generator](scripts/generator.gd) produce identical map content for the same seed, room count, starting coordinates, weapon-progression setting and dungeon depth. Seeds are text (including leading zeros and Unicode); numeric `0` is also a valid seed. Empty or omitted seeds remain random. Both generators use a local RNG, shared UTF-16 FNV-1a hashing, mulberry32, and the same shuffle, sampling and rounding rules, including quality-check retries. Python's old seeded output has changed; Godot's non-BMP Unicode seeds also now use the shared hash.
-
-To generate a matching map offline, run `python tools\generate_dungeonNewObjects.py --seed "my-seed" --count 225`. This **overwrites `bin/level1.map`**; it does not replace a custom `bin/level99.map`.
-
-| Dungeon depth | Newly unlocked weapons | Weapon chance per eligible placement |
-|---|---|---|
-| 1 | Flame Sword, Bastard Sword | 1.11% |
-| 2 | Battle Axe | 1.67% |
-| 3 | Ice Sword | 2.22% |
-| 4 | Lightning Sword | 2.78% |
-| 5 | Morning Star | 3.33% |
-| 6 | Spiked Flail | 3.89% |
-| 7 | Split Sword | 4.44% |
-| 8+ | Super Flame Sword | 5.00% |
-
-Previously unlocked weapons remain available. Room floors less than 280 units below the entrance use Tier 1 (Flame Sword, Bastard Sword, Battle Axe); 280-559 use Tier 2 (Ice Sword, Lightning Sword, Morning Star); 560+ use Tier 3 (Spiked Flail, Split Sword, Super Flame Sword).
-
-Each successful weapon drop has a 10% chance to select the next higher tier instead (Tier 3 stays Tier 3). Locked weapons are then removed; an empty pool falls back one tier at a time until an unlocked weapon is found. The excitement roll never bypasses dungeon-depth unlocks. Within the final pool, the last weapon placed in this generated dungeon has half the selection weight of each alternative; a single-candidate pool can still repeat.
-
-Collecting a duplicate weapon grants **15 XP** in any mode, displays a duplicate reward message, and leaves the equipped weapon unchanged. First-time pickups still unlock and equip the weapon without awarding duplicate XP.
-
-Weapon-drop frequency is `5% * unlocked_count / 9`, capped at 5%. Filtered weapon rolls leave the slot empty instead of adding extra loot or monsters. With progression off, the original 5% drop rate, tier pools, and seeded generation behavior are unchanged.
-
-The Python generator also supports `--weapon-progression --dungeon-depth 3`; it writes to `bin/level1.map`.
-
----
-
-## 🌐 WebXR — play in the browser
-
-### **👉 [moonwho101.github.io/DungeonStompGodot](https://moonwho101.github.io/DungeonStompGodot/) 👈**
-
-1. On your Quest, open **Meta Quest Browser** and go to the link above.
-2. Wait for the dungeon to load, then press **Enter VR** on the main menu.
-3. Allow the immersive session when asked. You're in.
-
-Without a headset, the same page plays as a flat-screen game with keyboard and mouse. The **Enter VR** button tells you if your browser doesn't support immersive VR.
-
-**Prefer a pure browser game?** Try [Dungeon Stomp Three.js on itch.io](https://moonwho101.itch.io/dungeon-stomp-threejs), a separate JavaScript/WebGL edition. There's also a [WebXR build on itch.io](https://moonwho101.itch.io/dungeon-stomp-vr).
-
-<details>
-<summary><strong>🔧 Under the hood: the Web export</strong></summary>
-
-- The **`DungeonStomp`** preset (capital D and S) targets **Web** and exports to [docs/](docs/), which GitHub Pages serves directly. Rebuild the live site with:
-
-  ```powershell
-  godot --headless --path . --export-release "DungeonStomp" docs/index.html
-  ```
-
-- The web build is single-threaded, with extension support and PWA mode disabled, and uses Godot's Compatibility renderer. Immersive WebXR needs HTTPS and a user gesture, and GitHub Pages provides HTTPS.
-- The [XR rig](scripts/xr_rig.gd) is created when the WebXR session starts. It reads the browser's standard `thumbstick` / `thumbstick_click` inputs, and the buttons match the native Quest controls. Leaving the headset session returns you to the paused desktop menu.
-- The [data export plugin](addons/data_export/plugin.gd) packs `Assets/`, `bin/`, and `Sounds/` into the web PCK, which [DataPaths](scripts/data_paths.gd) reads from `res://`. `Midi/` is left out to keep the PCK under GitHub's 100 MB per-file limit, so the web build has sound effects but no music.
-- In a browser window, the menu scales up to 3× with sharp MSDF text. Inside the headset, it keeps its normal VR size.
-
-</details>
-
----
-
-## 🥽 Meta Quest 3 — native APK
-
-For the full-fidelity standalone experience, **[install Dungeon Stomp from SideQuest](https://sidequestvr.com/app/64231/dungeon-stomp)**, or build and sideload the native Android version yourself. Look around with your head, move with the left stick, and turn with the right. **Your right controller is your weapon.** Equip a spell, and the same hand becomes your aim.
-
-| Quest control | Action |
-|---|---|
-| **Swing the right controller** | Strike with the equipped melee weapon |
-| Right trigger | Cast the equipped spell / select on the floating menu |
-| Left stick / click | Move toward where you're looking / toggle sprint |
-| Right stick ← → | Smooth turn |
-| A / B | Jump / open a door or chest |
+| Right controller swing | Attack with an equipped melee weapon |
+| Right trigger | Cast the equipped spell or select a menu item |
+| Left stick | Move |
+| Right stick left/right | Smooth turn |
+| Left stick click | Sprint |
+| A | Jump |
+| B | Open a door or chest |
 | X / Y | Previous / next weapon or spell |
 | Left trigger or left menu button | Pause / resume |
 
-**Build and install:** Open [project.godot](project.godot) in Godot **4.7.2**, install the matching export templates, and set the Android SDK and Java SDK paths. In **Project → Export**, choose **`dungeonstomp`** (lowercase) and export a debug APK. With Developer Mode enabled on your Quest and USB debugging authorized, run:
+To build:
 
-```sh
+1. Open `project.godot` in Godot 4.7.2.
+2. Install the matching export templates.
+3. Configure Android SDK/Java SDK paths.
+4. Export the lowercase `dungeonstomp` Android preset.
+
+For a sideloaded APK:
+
+```powershell
 adb install -r "Dungeon Stomp.apk"
 ```
 
-Launch **Dungeon Stomp** from **Unknown Sources**. After installation, it needs no PC connection.
+The Android build is an `arm64-v8a` OpenXR application. It uses the Mobile renderer and stores game data in the APK PCK.
 
-<details>
-<summary><strong>🔧 Under the hood: the Quest build</strong></summary>
+### Windows
 
-- **Package:** A Gradle-built `arm64-v8a` APK with XR mode enabled.
-- **Rendering:** Godot's Mobile renderer (Vulkan). The [OpenXR rig](scripts/xr_rig.gd) requests **90 Hz** when available, renders at **1.25×** the runtime's recommended per-eye resolution, and enables dynamic foveation.
-- **Tracking:** One tracked meter maps to 60 dungeon units. Swing speed is measured relative to your head, so walking forward with a still sword doesn't count as a swing. Each swing can hit a given monster only once.
-- **Data:** The [data export plugin](addons/data_export/plugin.gd) packs `Assets/`, `bin/`, `Sounds/`, and `Midi/` into the APK, so there's nothing extra to copy to the headset.
+Open `project.godot` and press **F5** to run in Godot. Windows starts in PCVR when an OpenXR runtime and headset are active; use `--no-xr` for the flat-screen view:
 
-</details>
+```powershell
+DungeonStomp.exe -- --no-xr
+```
 
----
-
-## 🖥️ Windows desktop & PCVR
-
-Open [project.godot](project.godot) in Godot **4.7.2** and press **F5**. Click the window to capture the mouse.
-
-| Keyboard & mouse | Gamepad | Action |
+| Keyboard / mouse | Gamepad | Action |
 |---|---|---|
-| **WASD** / arrows | Left stick | Move |
+| WASD / arrows | Left stick | Move |
 | Mouse | Right stick | Look |
-| **Left-click** | Right trigger | Attack / cast |
-| **Shift** | Left stick click | Sprint |
-| **Space** | A | Jump |
-| **E** | X | Open a door or chest |
-| **Q / Z** | Bumpers / D-pad ← → | Cycle weapons and spells |
-| **Esc** | Start | Pause / resume |
-| **G** | — | Generate a brand-new dungeon |
-| **F** | — | Toggle fly mode (Space / C to rise and sink) |
-| **M** · **H** · **N** | D-pad ↑ · — · D-pad ↓ | Toggle music · HUD · normal maps |
+| Left-click | Right trigger | Attack / cast |
+| Shift | Left stick click | Sprint |
+| Space | A | Jump |
+| E | X | Open door or chest |
+| Q / Z | Bumpers or D-pad left/right | Cycle weapons / spells |
+| Escape | Start | Pause / resume |
+| G | - | Generate a new dungeon |
+| F | - | Toggle fly mode |
+| M / H / N | D-pad up / - / down | Music / HUD / normal maps |
 
-**Distribute a Windows build** with the **`Windows Desktop`** preset. It produces an x86-64 `DungeonStomp.exe` with an embedded PCK. The classic data still loads from disk, so ship these folders next to the executable:
+The `Windows Desktop` export preset produces an x86-64 executable with an embedded PCK. Distribute the executable with the classic data folders if using disk-backed data:
 
 ```text
 DungeonStomp.exe
@@ -175,78 +104,163 @@ Sounds/
 Midi/
 ```
 
-If an OpenXR runtime and headset are active, Windows starts in **PCVR**. To force the flat-screen view, launch `DungeonStomp.exe -- --no-xr`.
+## Gameplay
 
----
+- Start a new run or enter the dungeon generator.
+- Loot chests and barrels, collect potions and spell scrolls, and earn XP.
+- Use melee weapons at close range or cast Magic Missile, Fireball, Lightning, or Healing.
+- Monster personalities control behavior: Brute, Berserker, Coward, Cunning, Show-off, Pack Leader, Drowsy, and Vigilant.
+- Follow the radar arrow to the exit. Deeper levels contain stronger monsters and higher-tier loot.
+- Resume restores stats, equipment, opened doors, looted containers, and defeated monsters.
 
-## 🧱 Project tour
+### Weapon progression
 
-| Path | What lives there |
+Weapon progression is disabled by default. It can be enabled in the dungeon generator or with the Python generator's `--weapon-progression` option.
+
+| Dungeon depth | New unlock |
 |---|---|
-| [scripts/game.gd](scripts/game.gd) | Main controller: world building, player, combat, items, saving, and the frame loop |
-| [scripts/monster.gd](scripts/monster.gd) | Monster AI states, personalities, spellcasting, and stats |
-| [scripts/generator.gd](scripts/generator.gd) | Seeded procedural dungeon generator using the same RNG as the browser edition |
-| [scripts/xr_rig.gd](scripts/xr_rig.gd) | OpenXR/WebXR rig, hand-tracked melee, and VR controls |
-| [scripts/md2.gd](scripts/md2.gd) · [scripts/tds.gd](scripts/tds.gd) · [scripts/parsers.gd](scripts/parsers.gd) | Runtime loaders for Quake II MD2 models, 3D Studio props, and classic level data |
-| [scripts/effects.gd](scripts/effects.gd) · [scripts/materials.gd](scripts/materials.gd) | Dynamic lights, particles, blood, floating text, and PBR materials |
-| [scripts/audio.gd](scripts/audio.gd) | Positional sound effects and MIDI music |
-| [scripts/ui.gd](scripts/ui.gd) · [scripts/minimap.gd](scripts/minimap.gd) | Menus, HUD, and radar minimap |
-| [scripts/gamepad.gd](scripts/gamepad.gd) · [scripts/collision.gd](scripts/collision.gd) | Gamepad input and world collision |
-| [addons/data_export/](addons/data_export/) | Packs raw game data into Android and Web PCKs |
-| [docs/](docs/) | Live WebXR build served by GitHub Pages |
-| [tests/](tests/) | Headless unit tests |
-| [tools/](tools/) | Python asset and level tooling |
+| 1 | Flame Sword, Bastard Sword |
+| 2 | Battle Axe |
+| 3 | Ice Sword |
+| 4 | Lightning Sword |
+| 5 | Morning Star |
+| 6 | Spiked Flail |
+| 7 | Split Sword |
+| 8+ | Super Flame Sword |
 
-Repeated opaque, non-interactive 3DS props are instanced in spatial batches; pickups, openable containers, and transparent props remain independent.
+The Axe, Magic Missile, Fireball, Lightning, and Healing are available initially. Unlocking and equipping a weapon is separate from collecting a duplicate: duplicates grant 15 XP and leave the equipped weapon unchanged.
 
-### Run the tests
+The HUD shows the equipped weapon or spell in green when usable, and a spell in red when its charges reach zero.
+
+## Dungeons and seeds
+
+The Python and Godot generators share the UTF-16 FNV-1a hash, mulberry32 RNG, shuffle/sampling rules, rounding, and seeded quality checks.
+
+Generate a map with the Python tool:
+
+```powershell
+python tools\generate_dungeonNewObjects.py --seed "my-seed" --count 225
+```
+
+This writes the bundled `bin/level1.map`. To enable weapon progression:
+
+```powershell
+python tools\generate_dungeonNewObjects.py --seed "my-seed" --count 225 --weapon-progression --dungeon-depth 3
+```
+
+Use a text or numeric seed for repeatable generation. Empty seeds are random. Generator settings persist in the menu. They apply to new games and subsequent generated levels.
+
+If `bin/level99.map` exists, it overrides normal generation for new games, descents, startup, and the `G` desktop shortcut. The menu's **Generate Dungeon** action remains an explicit in-game generation override.
+
+## Project layout
+
+| Path | Purpose |
+|---|---|
+| `scripts/game.gd` | Main game loop, state, combat, inventory, saving, and map setup |
+| `scripts/monster.gd` | Monster AI, personalities, combat, spells, and stats |
+| `scripts/generator.gd` | Seeded procedural dungeon generator |
+| `scripts/xr_rig.gd` | OpenXR/WebXR rig, controller input, and hand-tracked melee |
+| `scripts/parsers.gd` | Classic level-data and material parsing |
+| `scripts/md2.gd` | MD2 model loading |
+| `scripts/tds.gd` | 3D Studio prop loading |
+| `scripts/effects.gd` | Particles, blood, lights, and floating text |
+| `scripts/audio.gd` | Sound effects and MIDI playback |
+| `scripts/ui.gd` | Menus and HUD |
+| `scripts/minimap.gd` | Radar minimap |
+| `addons/data_export/` | Packs runtime data into Android and Web PCKs |
+| `tests/` | Headless and visual-test support |
+| `tools/` | Python generators and asset tools |
+| `docs/` | Live WebXR export |
+
+Opaque 3DS props are batched when practical; interactive, openable, and transparent props remain independent.
+
+## Tests
+
+Run the GDScript headless suite:
 
 ```powershell
 godot --headless --xr-mode off --path . -s res://tests/test_runner.gd
 ```
 
-`--xr-mode off` keeps the headless run from waiting on an XR runtime.
+The `--xr-mode off` argument prevents the headless run from waiting for XR runtime initialization.
 
-Run the Python generator tests with `python -m unittest discover -s tests -p test_generator.py`.
-For byte-for-byte Python/Godot parity checks, put `godot` on `PATH` or set `$env:GODOT_BIN` to the Godot console executable before running that command. Without it, only the cross-language comparison is skipped. Tests write generated maps into temporary directories, not the bundled level.
+Run the Python generator tests:
 
-### Test levels
+```powershell
+python -m unittest discover -s tests -p test_generator.py
+```
 
-For repeatable visual checks, load a hand-built map instead of the random dungeon:
+For byte-for-byte Python/Godot parity checks, set `GODOT_BIN` to the Godot console executable or put `godot` on `PATH`:
+
+```powershell
+$env:GODOT_BIN = "C:\godot\Godot_v4.7.2-stable_win64_console.exe"
+python -m unittest discover -s tests -p test_generator.py
+```
+
+Generator tests write temporary maps; they do not replace `bin/level1.map`.
+
+### Visual test levels
+
+Load a named map in `tests/levels/`:
 
 ```powershell
 godot --xr-mode off --path . -- --no-xr --test-level=long_corridor --autostart --pos=0,128,0 --rot=180,0 --screenshot=out.png --screenshot-delay=4
 ```
 
-`--test-level=<name>` loads `tests/levels/<name>.map` (`--test-level` alone loads `bin/level99.map`). It always starts at the map's `startpos` and never reads or writes your saved run. `--rot=yaw,pitch` only takes effect together with `--pos`. Use `--xr-simulate` instead of `--no-xr` to check the VR view.
+Use `--xr-simulate` instead of `--no-xr` to check the VR rig without a headset. `--test-level` by itself loads `bin/level99.map`. Named test levels ignore saved-run state and never modify the user's save.
 
-| Map | Use |
+| Level | Purpose |
 |---|---|
-| [long_corridor](tests/levels/long_corridor.map) | One straight ~14,000-unit corridor with an open far end, no monsters or items. Shows how distant geometry, fog, and the sky meet. |
+| `long_corridor` | Distance, fog, sky, and corridor rendering |
+| `slith_lair` | Slith model, weapon, and health bar |
+| `xenoid_lair` | Xenoid model and health bar |
+| `chickenman_lair` | Chickenman model and health bar |
 
----
+Additional visual options include `--pos=x,y,z`, `--rot=yaw,pitch`, `--calm`, `--menu=<view>`, `--autostart`, `--screenshot=<path>`, and `--screenshot-delay=<seconds>`.
 
-## 📜 From DirectX 7 to a tracked sword
+## Credits and history
 
-**[Mark Longo](https://github.com/moonwho101)** (**moonwho101** on GitHub and [itch.io](https://moonwho101.itch.io/)) began the [original Dungeon Stomp](https://github.com/moonwho101/DungeonStomp) in **2001**, writing it in C++ with Direct3D 7, DirectInput, and DirectSound. The first public beta shipped in **August 2002**, and the source was released under the MIT license in **2021**.
+Mark Longo (moonwho101) began [the original Dungeon Stomp](https://github.com/moonwho101/DungeonStomp) in C++ with Direct3D 7 in 2001. The original 2002 beta and later [DirectX 12 remaster](https://github.com/moonwho101/DungeonStompDirectX12) established the classic models and dungeon assets now used here.
 
-| Era | Edition |
-|---|---|
-| 2001–2002 | [Dungeon Stomp](https://github.com/moonwho101/DungeonStomp): C++ / DirectX 7 |
-| Remaster | [Dungeon Stomp DirectX 12](https://github.com/moonwho101/DungeonStompDirectX12): physically based materials |
-| Browser | [Dungeon Stomp Three.js](https://github.com/moonwho101/DungeonStompThreejs): JavaScript / WebGL |
-| **Now** | **Dungeon Stomp Godot: Quest 3, WebXR, and Windows** ⬅ you are here |
+This Godot edition keeps the original data formats where practical:
 
-This edition keeps that lineage in the files themselves. GDScript reads the [classic level data](scripts/parsers.gd), [Quake II–format MD2 characters and weapons](scripts/md2.gd), and [3D Studio props](scripts/tds.gd) at runtime. The sword you swing in VR is still the same MD2 model from two decades ago. The difference is that your hand now supplies the motion.
+- GDScript reads classic map and object data.
+- Quake II-era MD2 models provide characters and weapons.
+- 3DS data provides props and scenery.
+- MIDI and WAV data provide music and sound effects.
 
----
+### MD2 model credits
 
-<div align="center">
+- ALPHA Werewolf — Andrew "ALPHAwolf" Gilmour
+- Bauul, Hueteotl, Winter's Faerie — Evil Bastard
+- Centaur — Scarecrow
+- Bug (Q2) — Tatey
+- Corpse — Neuralstasis
+- Demoness (Succubus) — Pascal "Firebrandt" Jurock
+- Dragon Knight, Ogro — Michael "Magarnigal" Mellor
+- Fulimo — Tim
+- Goblin — Conrad
+- Grey — RichB
+- Hellspawn — Alcor
+- Hydralisk — warlord
+- Ichabod — Adam Ward (Gixter)
+- Imp — Paul Interrante & Brad Grace
+- Insect — Joe "Ebola" Woodrell
+- Morbo/Brawn — Rowan Crawford (Sumaleth)
+- Necromancer — Raven Software
+- Necromicus — Jade Moffatt Jones
+- Ogre — Didier "The Doctor" Savanah
+- Orc — Boogieman
+- Perelith Knight — James Green
+- Phantom, Wraith — Burnt Kona
+- Purgatori — Tom Colby
+- Rider — Blake
+- Sorcerer — E. Villiers
+- Tentacle — Marcus Lutz
+- Troll — Thargar
+- Werewolf — Brian Yee
+- Chickenman — Frankie Hobbins
+- Xenoid — Dan Bickell
+- Slith — Ryan Butts & Jeramy Cooke
 
-### ⚔️ [ENTER THE DUNGEON](https://moonwho101.github.io/DungeonStompGodot/) ⚔️
-
-⭐ **If you enjoyed the descent, star the repo. It helps more adventurers find the dungeon.** ⭐
-
-[MIT License](LICENSE) · [Model artists & credits](https://github.com/moonwho101/DungeonStomp#-model-credits) · [Export presets](export_presets.cfg) · [More games on itch.io](https://moonwho101.itch.io/)
-
-</div>
+The license is MIT. See [LICENSE](LICENSE) and the original project's [model credits](https://github.com/moonwho101/DungeonStomp#-model-credits).

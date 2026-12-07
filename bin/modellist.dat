@@ -28,7 +28,7 @@ YOURGUN		10 MD2 	MODEL_ID 24 ..\Assets\weapon.md2	TEX weapongoblin  POS 0 0 0	  
 PLAYER		14 3DS  MODEL_ID 25	..\Assets\eye.3ds			TEX -1  POS 635 13 720  ANGLE 0	SCALE 1.00   NO_EXTERNAL_WEP	monster1.snd	AC 10	HD 5	d 1d8 THACO 18	EYE	10	NONE
 YOURGUN		11 MD2 	MODEL_ID 26 ..\Assets\weaponbauul.md2	TEX weaponbauul  POS 0 0 0	   ANGLE 0	SCALE 3.00	D 1d12	A 5	D 5	WEAPONBAUUL	0
 PLAYER		15 MD2  MODEL_ID 27  ..\Assets\phantom.md2		TEX phantom  POS 635 13 720  ANGLE 0	SCALE 2.00   NO_EXTERNAL_WEP	monsterphantom.snd	AC 6	HD 10	d 1d8 THACO 10 PHANTOM	20	PHANTOMW
-YOURGUN		12 MD2 	MODEL_ID 28 ..\Assets\phantomw.md2	TEX phantomw  POS 0 0 0	   ANGLE 0	SCALE 3.00	D 1d12	A 5	D 5	PHANTOMW	0
+YOURGUN		12 MD2 	MODEL_ID 28 ..\Assets\phantomw.md2	TEX phantomw  POS 0 0 0	   ANGLE 0	SCALE 2.00	D 1d12	A 5	D 5	PHANTOMW	0
 PLAYER		16 3DS  MODEL_ID 29  ..\Assets\alter.3ds			TEX 0  POS 635 13 720  ANGLE 0	SCALE 1.00   NO_EXTERNAL_WEP	monster1.snd	AC 10	HD 5	d 1d8 THACO 19	alter	10	NONE
 PLAYER		17 3DS  MODEL_ID 30  ..\Assets\stool.3ds			TEX 0  POS 635 13 720  ANGLE 0	SCALE 1.00   NO_EXTERNAL_WEP	monster1.snd	AC 10	HD 5	d 1d8 THACO 19	stool	10	NONE
 PLAYER		18 3DS  MODEL_ID 31  ..\Assets\spiral.3ds			TEX 0  POS 635 13 720  ANGLE 0	SCALE 1.00   NO_EXTERNAL_WEP	monster1.snd	AC 10	HD 5	d 1d8 THACO 19	spiral	10	NONE
@@ -152,7 +152,9 @@ PLAYER		123 3DS  MODEL_ID 148  ..\Assets\cdoorclosedchest.3ds		TEX -1  POS 635 1
 PLAYER		124 3DS  MODEL_ID 149  ..\Assets\block01.3ds		TEX -1  POS 635 13 720  ANGLE 0	SCALE 1.00   NO_EXTERNAL_WEP	monster1.snd	AC 10	HD 5	d 1d8 THACO 19	block01	10	NONE
 PLAYER		125 3DS  MODEL_ID 150  ..\Assets\block02.3ds		TEX -1  POS 635 13 720  ANGLE 0	SCALE 1.00   NO_EXTERNAL_WEP	monster1.snd	AC 10	HD 5	d 1d8 THACO 19	block02	10	NONE
 YOURGUN		25 MD2  MODEL_ID 151 ..\Assets\weaponfaerie.md2	TEX weaponfaerie  POS 0 0 0	   ANGLE 0	SCALE 2.00	D 1d12	A 5	D 5	weaponfaerie	0
+PLAYER		126 MD2  MODEL_ID 152  ..\Assets\slith.md2	TEX slith  POS 635 13 720  ANGLE 0	SCALE 2.00   NO_EXTERNAL_WEP	monstersorb.snd	AC 2	HD 11	d 1d10 THACO 9	slith	29	weaponslith
+YOURGUN		26 MD2 	MODEL_ID 153 ..\Assets\weaponslith.md2	TEX weaponslith  POS 0 0 0	   ANGLE 0	SCALE 2.00	D 1d12	A 5	D 5	weaponslith	0
+PLAYER		127 MD2  MODEL_ID 154  ..\Assets\xenoid.md2	TEX xenoid  POS 635 13 720  ANGLE 0	SCALE 2.00   NO_EXTERNAL_WEP	monstersorb.snd	AC 2	HD 11	d 1d10 THACO 9	xenoid	29	NONE
+PLAYER		128 MD2  MODEL_ID 155  ..\Assets\chickenman.md2	TEX chickenman  POS 635 13 720  ANGLE 0	SCALE 2.00   NO_EXTERNAL_WEP	monstersorb.snd	AC 2	HD 11	d 1d10 THACO 9	chickenman	29	NONE
 END_FILE
-
-
 ** EVERYTHING BELOW "END_FILE" IS IGNORED **
