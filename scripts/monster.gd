@@ -71,7 +71,7 @@ const DORMANT_DISTANCE := 3400.0
 const HP_BAR_DISTANCE_SQ := 2200.0 * 2200.0
 
 static var CONFIGS := {
-	"KNIGHT": {"painSound": "impact5.wav", "deathSound": "Skeleton.wav", "weaponSound": "swish9.wav", "yellSound": "mouther.wav", "sound": "mouther.wav", "moveSpeed": 150.0 * SPEED_MULT, "aggroRadius": 850.0, "damage": 15, "maxHealth": 20, "personality": "VIGILANT"},
+	"KNIGHT": {"painSound": "impact5.wav", "deathSound": "knightdeath.wav", "weaponSound": "swish9.wav", "yellSound": "knightyell.wav", "sound": "knightyell.wav", "moveSpeed": 150.0 * SPEED_MULT, "aggroRadius": 850.0, "damage": 15, "maxHealth": 20, "personality": "VIGILANT"},
 	"GOBLIN": {"painSound": "impact.wav", "deathSound": "death3.wav", "weaponSound": "swish4.wav", "yellSound": "goblin.wav", "sound": "goblin.wav", "moveSpeed": 190.0 * SPEED_MULT, "aggroRadius": 750.0, "damage": 6, "maxHealth": 18, "personality": "SHOWOFF"},
 	"BAUUL": {"painSound": "baullpain.wav", "deathSound": "baull.wav", "weaponSound": "swish1.wav", "yellSound": "baullspeak.wav", "sound": "baullspeak.wav", "moveSpeed": 140.0 * SPEED_MULT, "aggroRadius": 900.0, "damage": 20, "maxHealth": 25, "canCastSpells": true, "spellLevel": "basic", "spells": SPELLS, "attackRange": 620.0, "stopDistance": 270.0, "spellCooldown": 2.0, "personality": "BRUTE"},
 	"CORPSE": {"painSound": "impact.wav", "deathSound": "goblindeath.wav", "weaponSound": "swish9.wav", "yellSound": "ghoul.wav", "sound": "ghoul.wav", "moveSpeed": 110.0 * SPEED_MULT, "aggroRadius": 650.0, "damage": 8, "maxHealth": 15, "personality": "DROWSY"},

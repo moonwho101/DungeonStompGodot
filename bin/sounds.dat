@@ -1,6 +1,6 @@
 WAV	knightattack	..\sounds\bsword.wav
-WAV	knightyell	..\sounds\pain75_1.wav
-WAV	knightdie	..\sounds\die.wav
+WAV	knightyell	..\sounds\knightyell.wav
+WAV	knightdeath	..\sounds\knightdeath.wav
 WAV	knightweapon	..\sounds\bsword.wav
 WAV	potion		..\sounds\item.wav
 WAV	deathorb	..\sounds\deathorb.wav
