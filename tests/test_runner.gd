@@ -26,6 +26,7 @@ func _run_tests() -> void:
 	_generator_unit_tests()
 	_generator_settings_tests()
 	_weapon_pickup_tests()
+	_weapon_hud_tests()
 	_teleporter_proximity_tests()
 	_monster_config_tests()
 	_asset_load_tests()
@@ -65,6 +66,41 @@ func _sky_option_test() -> void:
 	check(game.environment.background_mode == Environment.BG_COLOR and game.environment.sky == null
 		and game.environment.fog_aerial_perspective == 0.0, "turning the sky off restores the flat background and fog")
 	game.free()
+
+
+func _weapon_hud_tests() -> void:
+	print("\n--- Weapon HUD ---")
+	var ui := GameUI.new()
+	root.add_child(ui)
+	var game := Game.new()
+	game.ui = ui
+	game.current_gun_index = Game.PLAYER_GUNS.find("AXE")
+	game.update_player_hud()
+	check(ui._gun_text.text == "AXE" and ui._gun_text.get_theme_color("font_color") == GameUI.WEAPON_READY,
+		"melee weapon is shown as ready")
+	game.current_gun_index = Game.PLAYER_GUNS.find("FIREBALL")
+	game.spell_counts["FIREBALL"] = 1
+	game.update_player_hud()
+	check(ui._gun_text.text == "FIREBALL (1)" and ui._gun_text.get_theme_color("font_color") == GameUI.WEAPON_READY,
+		"spell with charges is shown as ready")
+	game.spell_counts["FIREBALL"] = 0
+	game.update_player_hud()
+	check(ui._gun_text.text == "FIREBALL (0)" and ui._gun_text.get_theme_color("font_color") == GameUI.SPELL_EMPTY,
+		"depleted spell is shown as empty")
+	game.current_gun_index = Game.PLAYER_GUNS.find("AXE")
+	game.update_player_hud()
+	check(ui._gun_text.text == "AXE" and ui._gun_text.get_theme_color("font_color") == GameUI.WEAPON_READY,
+		"switching back to melee clears the empty state")
+	game.current_gun_index = Game.PLAYER_GUNS.find("FIREBALL")
+	game.update_player_hud()
+	check(ui._gun_text.text == "FIREBALL (0)" and ui._gun_text.get_theme_color("font_color") == GameUI.SPELL_EMPTY,
+		"switching back to a depleted spell restores the empty state")
+	game.spell_counts["FIREBALL"] = 5
+	game.update_player_hud()
+	check(ui._gun_text.text == "FIREBALL (5)" and ui._gun_text.get_theme_color("font_color") == GameUI.WEAPON_READY,
+		"replenished spell is shown as ready again")
+	game.free()
+	ui.free()
 
 
 # ---------------------------------------------------------------------------

@@ -130,6 +130,8 @@ Weapon progression is disabled by default. It can be enabled in the dungeon gene
 
 The Axe, Magic Missile, Fireball, Lightning, and Healing are available initially. Unlocking and equipping a weapon is separate from collecting a duplicate: duplicates grant 15 XP and leave the equipped weapon unchanged.
 
+The HUD shows the equipped weapon or spell in green when usable, and a spell in red when its charges reach zero.
+
 ## Dungeons and seeds
 
 The Python and Godot generators share the UTF-16 FNV-1a hash, mulberry32 RNG, shuffle/sampling rules, rounding, and seeded quality checks.
