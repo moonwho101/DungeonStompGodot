@@ -141,4 +141,5 @@ WAV	centaurpain	..\sounds\centaurpain.wav
 WAV	slaveyell	..\sounds\slaveyell.wav
 WAV	insectyell	..\sounds\insectyell.wav
 WAV	oluveyell	..\sounds\oluveyell.wav
+WAV	ogreyell	..\sounds\ogreyell.wav
 END_FILE
