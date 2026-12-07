@@ -130,4 +130,15 @@ WAV	dragonyell	..\sounds\dragonyell.wav
 WAV	rideryell	..\sounds\rideryell.wav
 WAV	oktayell	..\sounds\oktayell.wav
 WAV	centauryell	..\sounds\centauryell.wav
+WAV	riderdeath	..\sounds\riderdeath.wav
+WAV	dragondeath	..\sounds\dragondeath.wav
+WAV	oktadeath	..\sounds\oktadeath.wav
+WAV	centaurdeath	..\sounds\centaurdeath.wav
+WAV	dragonpain	..\sounds\dragonpain.wav
+WAV	oktapain	..\sounds\oktapain.wav
+WAV	riderpain	..\sounds\riderpain.wav
+WAV	centaurpain	..\sounds\centaurpain.wav
+WAV	slaveyell	..\sounds\slaveyell.wav
+WAV	insectyell	..\sounds\insectyell.wav
+WAV	oluveyell	..\sounds\oluveyell.wav
 END_FILE
