@@ -61,9 +61,6 @@ const CULL_MOVE_DISTANCE := 150.0
 const PLAYER_RESPAWN_DELAY := 3.0
 const PICKUP_DISTANCE := 70.0
 const TELEPORTER_VERTICAL_DISTANCE := 400.0
-const CHEST_AMBUSH_RADIUS := 900.0
-const CHEST_AMBUSH_HEIGHT := 150.0
-const CHEST_AMBUSH_LIMIT := 3
 const MOUSE_SENSITIVITY := 0.002
 const XR_STOP_SPEED := 1.0 # Dungeon units/s; end the tiny residual tail of movement damping.
 const AUTOSAVE_INTERVAL := 5.0
@@ -2438,31 +2435,6 @@ func open_chest(chest: Dictionary, restoring: bool = false) -> void:
 	audio.play_sound("creak1.wav", 0.8)
 	chest.position = chest.position + Vector3(0, 40, 0)
 	drop_treasure(chest.position, true)
-	_chest_surprise(chest.position, randf())
-
-
-func _chest_surprise(pos: Vector3, roll: float) -> void:
-	if roll < 0.1:
-		drop_treasure(pos + Vector3(35, 0, 0), true, "POTION")
-		fx.create_floating_text("SUPPLY CACHE!", pos, "#4ade80")
-	elif roll < 0.2:
-		drop_treasure(pos + Vector3(35, 0, 0), true, "SPELLBOOK")
-		fx.create_floating_text("MAGIC CACHE!", pos, "#c084fc")
-	elif roll < 0.3:
-		var alerted := 0
-		for monster: Monster in monsters:
-			if monster.dead or monster.health <= 0.0 or monster.state != Monster.State.IDLE:
-				continue
-			var offset := monster.position - pos
-			if absf(offset.y) > CHEST_AMBUSH_HEIGHT or Vector2(offset.x, offset.z).length_squared() > CHEST_AMBUSH_RADIUS * CHEST_AMBUSH_RADIUS:
-				continue
-			monster.set_state(Monster.State.ALERT, true)
-			alerted += 1
-			if alerted >= CHEST_AMBUSH_LIMIT:
-				break
-		if alerted > 0:
-			drop_treasure(pos + Vector3(35, 0, 0), true, "COIN")
-			fx.create_floating_text("THE NOISE DREW MONSTERS!", pos, "#f87171")
 
 
 # treasure_name and silent are used when restoring a saved drop: same item, no random roll or effects.

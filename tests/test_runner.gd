@@ -36,7 +36,6 @@ func _run_tests() -> void:
 	await _spell_cadence_test()
 	await _monster_gesture_tests()
 	await _monster_personality_tests()
-	_chest_surprise_tests()
 	_effect_pool_tests()
 	await _xr_swing_tests()
 	await _webxr_ui_transition_test()
@@ -599,9 +598,6 @@ class PickupTestEffects:
 	func create_pickup_particle_burst(_pos: Vector3, _color_hex: int = 0x38bdf8) -> void:
 		pass
 
-	func create_treasure_drop_effect(_pos: Vector3) -> void:
-		pass
-
 
 class PickupTestUI:
 	extends GameUI
@@ -1082,118 +1078,6 @@ func _test_monster(game: MonsterTestGame, model: MD2Model, family: String) -> Mo
 	var mesh := model.create_instance("")
 	game.world_root.add_child(mesh)
 	return Monster.new(game, model, mesh, null, null, Monster.get_config(family), Vector3(0, 50, 0), 0.0, 1.0)
-
-
-class ChestSurpriseTestGame:
-	extends Game
-	var drops: Array[String] = []
-
-	func drop_treasure(_position: Vector3, _force_drop: bool = false, treasure_name: String = "", _silent: bool = false) -> void:
-		drops.append(treasure_name)
-
-
-class FixedChestSurpriseTestGame:
-	extends ChestSurpriseTestGame
-
-	func _chest_surprise(pos: Vector3, _roll: float) -> void:
-		super._chest_surprise(pos, 0.05)
-
-
-func _chest_surprise_tests() -> void:
-	print("\n--- Chest surprises ---")
-	var game := ChestSurpriseTestGame.new()
-	var effects := PickupTestEffects.new()
-	game.fx = effects
-	game.audio = PickupTestAudio.new()
-	game.add_child(game.fx)
-	game.add_child(game.audio)
-	game._chest_surprise(Vector3.ZERO, 0.05)
-	game._chest_surprise(Vector3.ZERO, 0.15)
-	game._chest_surprise(Vector3.ZERO, 0.35)
-	check(game.drops == ["POTION", "SPELLBOOK"] and effects.texts.size() == 2,
-		"rare supply and magic caches add the right rewards; ordinary finds do not")
-
-	var models := Parsers.ModelListParser.new()
-	models.parse("bin/modellist.dat")
-	var model := MD2Model.load_for_def(models.get_model_by_name("GOBLIN"))
-	var actor_game := MonsterTestGame.new()
-	var actors: Array = []
-	for i in 7:
-		actors.append(_test_monster(actor_game, model, "GOBLIN"))
-	actors[0].position = Vector3(901, 0, 0)
-	actors[1].position = Vector3(0, 151, 0)
-	actors[2].dead = true
-	actors[3].state = Monster.State.CHASE
-	for i in range(4, 7):
-		actors[i].position = Vector3(100 * (i - 3), 0, 0)
-	var extra := _test_monster(actor_game, model, "GOBLIN")
-	extra.position = Vector3(400, 0, 0)
-	actors.append(extra)
-	game.monsters = actors
-	game._chest_surprise(Vector3.ZERO, 0.25)
-	check(actors[0].state == Monster.State.IDLE and actors[1].state == Monster.State.IDLE
-		and actors[2].state == Monster.State.IDLE and actors[3].state == Monster.State.CHASE,
-		"ambush ignores distant, other-floor, dead, and already active monsters")
-	check(actors[4].state == Monster.State.ALERT and actors[5].state == Monster.State.ALERT
-		and actors[6].state == Monster.State.ALERT and extra.state == Monster.State.IDLE
-		and game.drops.back() == "COIN" and effects.texts.back() == "THE NOISE DREW MONSTERS!",
-		"ambush warns the player, awards a coin, and alerts at most three monsters")
-	game.drops.clear()
-	effects.texts.clear()
-	game.monsters.clear()
-	game._chest_surprise(Vector3.ZERO, 0.25)
-	check(game.drops.is_empty() and effects.texts.is_empty(), "ambush roll does nothing without eligible monsters")
-
-	var restored_chest := {"position": Vector3.ZERO, "is_open": false, "open_model_name": ""}
-	game.open_chest(restored_chest, true)
-	game.open_chest(restored_chest)
-	check(game.drops.is_empty() and effects.texts.is_empty(),
-		"restoring or reopening a chest cannot repeat its reward or surprise")
-	game.free()
-	actor_game.world_root.free()
-	Monster.clear_shared()
-
-	var opening := FixedChestSurpriseTestGame.new()
-	opening.fx = PickupTestEffects.new()
-	opening.audio = PickupTestAudio.new()
-	opening.add_child(opening.fx)
-	opening.add_child(opening.audio)
-	var chest := {"position": Vector3.ZERO, "is_open": false, "open_model_name": ""}
-	opening.open_chest(chest)
-	opening.open_chest(chest)
-	check(opening.drops == ["", "POTION"] and (opening.fx as PickupTestEffects).texts.size() == 1,
-		"opening a chest yields its normal drop and one surprise, never twice")
-	opening.free()
-
-	# Real bonus pickups are included in and reconstructed from the existing world snapshot.
-	var original := Game.new()
-	original.model_list.parse("bin/modellist.dat")
-	original.world_root = Node3D.new()
-	original.camera = Camera3D.new()
-	original.fx = PickupTestEffects.new()
-	original.audio = PickupTestAudio.new()
-	for child in [original.world_root, original.camera, original.fx, original.audio]:
-		original.add_child(child)
-	original.chests = [{"position": Vector3.ZERO, "is_open": true}]
-	original._chest_surprise(Vector3(0, 90, 0), 0.15)
-	var snapshot := original.capture_world_state()
-	check(snapshot.dr.size() == 1 and str(snapshot.dr[0].n).to_upper() == "SPELLBOOK",
-		"bonus cache pickup is saved as a world drop")
-
-	var resumed := Game.new()
-	resumed.model_list.parse("bin/modellist.dat")
-	resumed.world_root = Node3D.new()
-	resumed.camera = Camera3D.new()
-	resumed.fx = PickupTestEffects.new()
-	resumed.audio = PickupTestAudio.new()
-	for child in [resumed.world_root, resumed.camera, resumed.fx, resumed.audio]:
-		resumed.add_child(child)
-	resumed.chests = [{"position": Vector3.ZERO, "is_open": false, "open_model_name": ""}]
-	check(resumed.restore_world_state(snapshot) and resumed.chests[0].is_open
-		and resumed.active_pickups.size() == 1 and str(resumed.active_pickups[0].name).to_upper() == "SPELLBOOK",
-		"resume restores the opened chest and exactly one bonus pickup")
-	original.free()
-	resumed.free()
 
 
 func _fall_and_attack_tests() -> void:
