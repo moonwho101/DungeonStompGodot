@@ -1143,7 +1143,10 @@ func _build_menu(root: Control) -> void:
 	var gen := VBoxContainer.new()
 	gen.add_theme_constant_override("separation", 12)
 	gen.add_child(_view_header("Dungeon Generator"))
-	var layout := _section("Layout")
+	var gen_columns := HBoxContainer.new()
+	gen_columns.add_theme_constant_override("separation", 18)
+	var layout := _section("Dungeon")
+	layout.custom_minimum_size.x = 300
 	var size_row := _field_label("Rooms / Objects", "225")
 	_gen_size_val = size_row[1]
 	_gen_size = _slider(150, 600, 25)
@@ -1153,8 +1156,20 @@ func _build_menu(root: Control) -> void:
 		if not _syncing:
 			game.save_generation_options({"numObjectsToPlace": int(v)}))
 	layout.add_child(_slider_block(size_row, _gen_size))
+	_gen_weapon_progression = _toggle("Weapon Progression")
+	_gen_weapon_progression.tooltip_text = "Start with two weapons; unlock one per depth. Rare finds can come from the next tier."
+	_gen_weapon_progression.toggled.connect(func(on: bool):
+		if not _syncing:
+			game.save_generation_options({"weaponProgression": on}))
+	layout.add_child(_gen_weapon_progression)
+	var progression_hint := _label("Start with two weapons; unlock more as you descend.", _font, 15, Color("#cbd5e1"))
+	progression_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	layout.add_child(progression_hint)
+	gen_columns.add_child(layout)
+	var seed_section := _section("Seed")
+	seed_section.custom_minimum_size.x = 300
 	var seed_box := VBoxContainer.new()
-	seed_box.add_theme_constant_override("separation", 6)
+	seed_box.add_theme_constant_override("separation", 8)
 	var seed_row := _field_label("Seed", "optional")
 	(seed_row[1] as Label).add_theme_color_override("font_color", MUTED)
 	seed_box.add_child(seed_row[0])
@@ -1164,36 +1179,36 @@ func _build_menu(root: Control) -> void:
 	_gen_seed.add_theme_font_override("font", _font)
 	_gen_seed.add_theme_font_size_override("font_size", 17)
 	_gen_seed.add_theme_color_override("font_color", TEXT)
-	_gen_seed.add_theme_color_override("font_placeholder_color", Color(148 / 255.0, 163 / 255.0, 184 / 255.0, 0.6))
+	_gen_seed.add_theme_color_override("font_placeholder_color", Color("#cbd5e1"))
 	_gen_seed.add_theme_color_override("caret_color", GOLD)
 	_gen_seed.add_theme_stylebox_override("normal", _style(Color(0, 0, 0, 0.35), Color(1, 1, 1, 0.15), 1, 6, 12, 9))
 	_gen_seed.add_theme_stylebox_override("focus", _focus_ring(6))
 	_gen_seed.text_changed.connect(func(text: String):
 		if not _syncing:
 			game.save_generation_options({"seed": text.strip_edges()}))
-	var seed_input := HBoxContainer.new()
-	seed_input.add_theme_constant_override("separation", 8)
-	_gen_seed.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	seed_input.add_child(_gen_seed)
+	_gen_seed.custom_minimum_size.y = 46
+	seed_box.add_child(_gen_seed)
+	var seed_buttons := HBoxContainer.new()
+	seed_buttons.add_theme_constant_override("separation", 8)
 	var seed_keypad_button := _menu_button("Number Pad")
+	seed_keypad_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	seed_keypad_button.pressed.connect(_on_open_seed_keypad)
-	seed_input.add_child(seed_keypad_button)
+	seed_buttons.add_child(seed_keypad_button)
 	var seed_clear_button := _menu_button("Clear")
 	seed_clear_button.name = "SeedClear"
+	seed_clear_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	seed_clear_button.pressed.connect(_on_seed_key.bind("Clear"))
-	seed_input.add_child(seed_clear_button)
-	seed_box.add_child(seed_input)
+	seed_buttons.add_child(seed_clear_button)
+	seed_box.add_child(seed_buttons)
+	var seed_hint := _label("Reuse a seed to recreate a dungeon.", _font, 15, Color("#cbd5e1"))
+	seed_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	seed_box.add_child(seed_hint)
 	var seed_panel := PanelContainer.new()
 	seed_panel.add_theme_stylebox_override("panel", _style(Color(1, 1, 1, 0.035), Color(1, 1, 1, 0.07), 1, 8, 14, 10))
 	seed_panel.add_child(seed_box)
-	layout.add_child(seed_panel)
-	_gen_weapon_progression = _toggle("Weapon Progression")
-	_gen_weapon_progression.tooltip_text = "Start with two weapons; unlock one per depth. Rare finds can come from the next tier."
-	_gen_weapon_progression.toggled.connect(func(on: bool):
-		if not _syncing:
-			game.save_generation_options({"weaponProgression": on}))
-	layout.add_child(_gen_weapon_progression)
-	gen.add_child(layout)
+	seed_section.add_child(seed_panel)
+	gen_columns.add_child(seed_section)
+	gen.add_child(gen_columns)
 	var gen_buttons := HBoxContainer.new()
 	gen_buttons.add_theme_constant_override("separation", 10)
 	_btn_gen_back = _menu_button("Back")

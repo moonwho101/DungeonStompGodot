@@ -24,7 +24,7 @@ func _run_tests() -> void:
 	_parsers_unit_tests()
 	_collision_unit_tests()
 	_generator_unit_tests()
-	_generator_settings_tests()
+	await _generator_settings_tests()
 	_weapon_pickup_tests()
 	_weapon_hud_tests()
 	_teleporter_proximity_tests()
@@ -506,6 +506,14 @@ func _generator_settings_tests() -> void:
 	ui.game = game
 	root.add_child(ui)
 	ui._on_open_generator()
+	await process_frame
+	await process_frame
+	var seed_font := ui._gen_seed.get_theme_font("font")
+	var seed_font_size := ui._gen_seed.get_theme_font_size("font_size")
+	var seed_style := ui._gen_seed.get_theme_stylebox("normal")
+	var seed_text_width := ui._gen_seed.size.x - seed_style.get_margin(SIDE_LEFT) - seed_style.get_margin(SIDE_RIGHT)
+	check(seed_text_width >= seed_font.get_string_size(ui._gen_seed.placeholder_text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+		seed_font_size).x, "generator seed field fits the entire random-generation placeholder")
 	ui._gen_size.value = 150
 	ui._gen_seed.text = "settings test"
 	ui._gen_seed.text_changed.emit(ui._gen_seed.text)
