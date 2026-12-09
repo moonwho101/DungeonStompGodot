@@ -54,7 +54,9 @@
 2. **Fight and loot.** Use an axe or sword up close, and switch to Magic Missile, Fireball, or Lightning at range. Watch how enemies react. Drink potions, eat cheese, and hunt for the mushroom that fully restores your health.
 3. **Find the portal.** The blue arrow on the radar minimap points to the exit. When it becomes a pulsing target, you're close. Step through to descend, where the monsters get meaner.
 
-Generator settings are saved as you change them. Enter a seed with the keyboard or VR **Number Pad**; clear it for random generation. Settings apply to new games and later levels; a custom `bin/level99.map`, if present, overrides normal generation. **Weapon Progression** is off by default.
+On desktop, a melee swing must finish before another starts, and walls block melee hits. Monster spellcasters also need a clear shot when their spell releases, so stepping behind cover during their windup can save you.
+
+Generator settings are saved as you change them. Enter a seed with the keyboard or VR **Number Pad**; use **Clear** below the seed for random generation. Settings apply to new games and later levels; a custom `bin/level99.map`, if present, overrides normal generation. **Weapon Progression** is off by default.
 
 **Repeatable seeds:** [the Python generator](tools/generate_dungeonNewObjects.py) and [the game generator](scripts/generator.gd) produce identical map content for the same seed, room count, starting coordinates, weapon-progression setting and dungeon depth. Seeds are text (including leading zeros and Unicode); numeric `0` is also a valid seed. Empty or omitted seeds remain random. Both generators use a local RNG, shared UTF-16 FNV-1a hashing, mulberry32, and the same shuffle, sampling and rounding rules, including quality-check retries. Python's old seeded output has changed; Godot's non-BMP Unicode seeds also now use the shared hash.
 

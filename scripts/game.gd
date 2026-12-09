@@ -1894,6 +1894,8 @@ func trigger_weapon_attack() -> void:
 	# In VR melee weapons only hit by physically swinging them (see XRRig); the trigger casts spells.
 	if xr_rig != null and not spell_counts.has(gun):
 		return
+	if xr_rig == null and not spell_counts.has(gun) and is_weapon_attacking:
+		return
 	if spell_counts.has(gun):
 		if spell_counts[gun] <= 0:
 			audio.play_sound("buttonselect111.wav", 0.5)
@@ -1953,7 +1955,8 @@ func check_player_attack_hit() -> void:
 			continue
 		var to_m := m.position - player_pos
 		var dist := to_m.length()
-		if dist <= 140.0 and player_dir.dot(to_m.normalized()) >= 0.5 and dist < closest_dist:
+		if dist <= 140.0 and player_dir.dot(to_m.normalized()) >= 0.5 and dist < closest_dist \
+				and collision.has_clear_attack_path(player_pos + Vector3(0, -40, 0), m.position + Vector3(0, 40, 0)):
 			closest_dist = dist
 			closest = m
 	if closest == null:

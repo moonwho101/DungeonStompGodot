@@ -395,6 +395,19 @@ func has_line_of_sight(from_pos: Vector3, to_pos: Vector3) -> bool:
 	return true
 
 
+func has_clear_attack_path(from_pos: Vector3, to_pos: Vector3) -> bool:
+	var mn := from_pos.min(to_pos)
+	var mx := from_pos.max(to_pos)
+	for box: Box in gather_nearby_boxes(mn, mx):
+		var bounds := AABB(box.min, box.max - box.min)
+		if bounds.has_point(from_pos) or bounds.has_point(to_pos) or bounds.intersects_segment(from_pos, to_pos) != null:
+			return false
+	for t in gather_nearby_triangles(mn, mx):
+		if Geometry3D.segment_intersects_triangle(from_pos, to_pos, ta[t], tb[t], tc[t]) != null:
+			return false
+	return true
+
+
 static func closest_point_segment_point(a: Vector3, b: Vector3, p: Vector3) -> Vector3:
 	var ab := b - a
 	var ab_len_sq := ab.length_squared()

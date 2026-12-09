@@ -24,7 +24,7 @@ func _run_tests() -> void:
 	_parsers_unit_tests()
 	_collision_unit_tests()
 	_generator_unit_tests()
-	_generator_settings_tests()
+	await _generator_settings_tests()
 	_weapon_pickup_tests()
 	_weapon_hud_tests()
 	_teleporter_proximity_tests()
@@ -221,6 +221,22 @@ func _collision_unit_tests() -> void:
 		"line of sight in open air")
 	check(not cw.has_line_of_sight(Vector3(250, 50, 250), Vector3(250, -50, 250)),
 		"floor blocks line of sight through it")
+
+	var attack_world := CollisionWorld.new()
+	attack_world.add_triangle(Vector3(1, -10, -10), Vector3(1, 10, -10), Vector3(1, 10, 10))
+	attack_world.add_triangle(Vector3(1, -10, -10), Vector3(1, 10, 10), Vector3(1, -10, 10))
+	attack_world.build_grid()
+	check(not attack_world.has_clear_attack_path(Vector3.ZERO, Vector3(100, 0, 0))
+		and not attack_world.has_clear_attack_path(Vector3(100, 0, 0), Vector3.ZERO),
+		"attack path detects a thin wall near either endpoint")
+	var attack_box := CollisionWorld.Box.new()
+	attack_box.expand(Vector3(49, -10, -10))
+	attack_box.expand(Vector3(51, 10, 10))
+	attack_world.boxes.append(attack_box)
+	check(not attack_world.has_clear_attack_path(Vector3(10, 0, 0), Vector3(100, 0, 0)),
+		"attack path detects solid model boxes")
+	check(attack_world.has_clear_attack_path(Vector3(10, 20, 0), Vector3(100, 20, 0)),
+		"attack path remains clear above obstacles")
 
 	# offset_triangles_y: shifts triangle verts
 	var cw2 := CollisionWorld.new()
@@ -490,6 +506,14 @@ func _generator_settings_tests() -> void:
 	ui.game = game
 	root.add_child(ui)
 	ui._on_open_generator()
+	await process_frame
+	await process_frame
+	var seed_font := ui._gen_seed.get_theme_font("font")
+	var seed_font_size := ui._gen_seed.get_theme_font_size("font_size")
+	var seed_style := ui._gen_seed.get_theme_stylebox("normal")
+	var seed_text_width := ui._gen_seed.size.x - seed_style.get_margin(SIDE_LEFT) - seed_style.get_margin(SIDE_RIGHT)
+	check(seed_text_width >= seed_font.get_string_size(ui._gen_seed.placeholder_text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+		seed_font_size).x, "generator seed field fits the entire random-generation placeholder")
 	ui._gen_size.value = 150
 	ui._gen_seed.text = "settings test"
 	ui._gen_seed.text_changed.emit(ui._gen_seed.text)
@@ -515,9 +539,16 @@ func _generator_settings_tests() -> void:
 		expected["dungeonDepth"] = restored.dungeon_depth
 		check(restored._new_level_map_text(restored.gen_options) == DungeonGenerator.generate(expected),
 			"new levels use the restored size, seed and weapon progression")
-	ui._gen_seed.text = ""
-	ui._gen_seed.text_changed.emit("")
-	check(game.saved_options.seed == null, "clearing the seed saves random generation")
+	var generator: Control = ui._views["generator"]
+	var seed_clear := generator.find_child("SeedClear", true, false) as Button
+	seed_clear.pressed.emit()
+	check(ui._gen_seed.text == "" and game.gen_options.seed == null and game.saved_options.seed == null,
+		"generator clear button removes and saves the seed for random generation")
+	seed_clear.pressed.emit()
+	ui._on_back()
+	ui._on_open_generator()
+	check(ui._gen_seed.text == "" and game.saved_options.seed == null,
+		"cleared seed remains empty after reopening the generator")
 	ui._on_open_seed_keypad()
 	var keypad: Control = ui._views["seed_keypad"]
 	(keypad.find_child("SeedKey1", true, false) as Button).pressed.emit()
@@ -615,10 +646,10 @@ func _teleporter_proximity_tests() -> void:
 	game.active_teleporters.append({
 		"position": Vector3(0, 50, 0), "timer": 0.0, "beam": beam, "core": core, "rings": []
 	})
-	for y in [128.0 - 342.0, 128.0 + 342.0]:
+	for y in [-251.0, 551.0]:
 		game._update_teleporters(0.0, Vector3(0, y, 0))
 	check(game.descents == 0 and game.teleporter_cooldown <= 0.0,
-		"portal does not trigger on floors above or below")
+		"portal does not trigger beyond its vertical range above or below")
 	game._update_teleporters(0.0, Vector3(76, 128, 0))
 	check(game.descents == 0, "portal does not trigger outside its horizontal radius")
 	game._update_teleporters(0.0, Vector3(75, 128, 0))
@@ -626,11 +657,13 @@ func _teleporter_proximity_tests() -> void:
 	game._update_teleporters(0.0, Vector3(0, 128, 0))
 	check(game.descents == 1, "portal cooldown still prevents repeated transitions")
 	game.teleporter_cooldown = 0.0
-	game._update_teleporters(0.0, Vector3(0, 250, 0))
+	game._update_teleporters(0.0, Vector3(0, 550, 0))
 	check(game.descents == 2, "portal triggers at the vertical boundary")
 	game.teleporter_cooldown = 0.0
-	game._update_teleporters(0.0, Vector3(0, 251, 0))
+	game._update_teleporters(0.0, Vector3(0, 551, 0))
 	check(game.descents == 2, "portal does not trigger beyond the vertical boundary")
+	game._update_teleporters(0.0, Vector3(0, -250, 0))
+	check(game.descents == 3, "portal triggers at the lower vertical boundary")
 	game.free()
 
 
@@ -1038,6 +1071,17 @@ class MonsterTestGame:
 		shots += 1
 
 
+class MeleeTestGame:
+	extends Game
+	var hit: Monster = null
+
+	func apply_melee_hit(target: Monster, _direction: Vector3) -> void:
+		hit = target
+
+	func vibrate(_duration_ms: float, _weak: float, _strong: float) -> void:
+		pass
+
+
 func _test_monster(game: MonsterTestGame, model: MD2Model, family: String) -> Monster:
 	var mesh := model.create_instance("")
 	game.world_root.add_child(mesh)
@@ -1167,7 +1211,62 @@ func _fall_and_attack_tests() -> void:
 	blocked.anim_timer = 0.4
 	blocked.update(0.0, walled.target)
 	check(walled.damage == 0.0, "melee impact needs line of sight to the player")
+
+	# A caster must recheck cover at release, even while the periodic LOS cache is fresh.
+	walled.target = Vector3(200, 100, 0)
+	var walled_caster := _test_monster(walled, model, "SORCERER")
+	walled_caster.set_state(Monster.State.ATTACK)
+	walled_caster.set_animation(Monster.ANIMS.ATTACK, true)
+	walled_caster.anim_timer = 0.4
+	walled_caster.has_los = true
+	walled_caster.los_timer = 1.0
+	walled_caster.update(0.0, walled.target)
+	check(walled.shots == 0 and not walled_caster.has_los,
+		"caster does not release a spell through newly acquired cover")
+	walled.collision.clear()
+	walled_caster.set_state(Monster.State.CHASE)
+	walled_caster.set_state(Monster.State.ATTACK)
+	walled_caster.set_animation(Monster.ANIMS.ATTACK, true)
+	walled_caster.anim_timer = 0.4
+	walled_caster.has_los = false
+	walled_caster.los_timer = 1.0
+	walled_caster.update(0.0, walled.target)
+	check(walled.shots == 1 and walled_caster.has_los,
+		"caster releases a spell when cover clears during windup")
 	walled.world_root.free()
+
+	# Desktop melee selects the nearest visible target, not one behind a wall.
+	var fighter := MeleeTestGame.new()
+	fighter.camera = Camera3D.new()
+	root.add_child(fighter.camera)
+	fighter.camera.position = Vector3(0, 100, 0)
+	var near := _test_monster(game, model, "GOBLIN")
+	var farther := _test_monster(game, model, "GOBLIN")
+	near.position = Vector3(0, 50, -100)
+	farther.position = Vector3(70, 50, -100)
+	fighter.monsters = [near, farther]
+	fighter.check_player_attack_hit()
+	check(fighter.hit == near, "desktop melee hits the nearest target in an open room")
+	fighter.collision.add_triangle(Vector3(-5, -200, -50), Vector3(5, 400, -50), Vector3(-5, 400, -50))
+	fighter.collision.add_triangle(Vector3(-5, -200, -50), Vector3(5, -200, -50), Vector3(5, 400, -50))
+	fighter.collision.build_grid()
+	fighter.hit = null
+	fighter.check_player_attack_hit()
+	check(fighter.hit == farther, "desktop melee skips an obstructed target for a visible one")
+	fighter.monsters = [near]
+	fighter.hit = null
+	fighter.check_player_attack_hit()
+	check(fighter.hit == null, "desktop melee cannot hit through a wall")
+
+	fighter.audio = AudioManager.new()
+	fighter.trigger_weapon_attack()
+	fighter.weapon_anim_timer = 0.3
+	fighter.trigger_weapon_attack()
+	check(fighter.is_weapon_attacking and is_equal_approx(fighter.weapon_anim_timer, 0.3),
+		"repeated melee input does not restart a swing before impact")
+	fighter.audio.free()
+	fighter.camera.free()
+	fighter.free()
 
 	# Spell caster range check (3D distance)
 	var caster := _test_monster(game, model, "SORCERER")
@@ -1449,6 +1548,18 @@ func _effect_pool_tests() -> void:
 		"only surviving spark is submitted, with its own transform")
 	check(fx._b_mm.visible_instance_count == 1 and fx._b_buf[3] == 1.0 and fx._b_buf[16] == 1.0,
 		"only surviving blood instance is submitted, with its own transform and softness")
+	fx.create_floating_text("pickup", Vector3.ZERO, "#ffffff")
+	var label: Label3D = fx.floating_texts[0].label
+	fx.update_pickup_effects(2.0)
+	check(fx.floating_texts.size() == 1 and is_equal_approx(label.modulate.a, 1.0)
+		and is_equal_approx(label.position.y, 54.0),
+		"floating messages remain opaque for two seconds and rise slowly")
+	fx.update_pickup_effects(0.5)
+	check(is_equal_approx(label.modulate.a, 0.5) and is_equal_approx(label.outline_modulate.a, 0.5),
+		"floating messages and outlines fade together")
+	fx.update_pickup_effects(0.5)
+	check(fx.floating_texts.is_empty() and label.is_queued_for_deletion(),
+		"floating messages are removed after fading")
 	fx.add_explosion_flash(Vector3.ZERO, 0xffffff, 100)
 	var flash: Effects.LightSlot = fx.explosion_flashes[0].slot
 	fx.create_floating_text("pickup", Vector3.ZERO, "#ffffff")
