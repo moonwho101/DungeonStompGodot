@@ -1178,6 +1178,10 @@ func _build_menu(root: Control) -> void:
 	var seed_keypad_button := _menu_button("Number Pad")
 	seed_keypad_button.pressed.connect(_on_open_seed_keypad)
 	seed_input.add_child(seed_keypad_button)
+	var seed_clear_button := _menu_button("Clear")
+	seed_clear_button.name = "SeedClear"
+	seed_clear_button.pressed.connect(_on_seed_key.bind("Clear"))
+	seed_input.add_child(seed_clear_button)
 	seed_box.add_child(seed_input)
 	var seed_panel := PanelContainer.new()
 	seed_panel.add_theme_stylebox_override("panel", _style(Color(1, 1, 1, 0.035), Color(1, 1, 1, 0.07), 1, 8, 14, 10))

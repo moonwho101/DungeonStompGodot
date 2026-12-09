@@ -997,7 +997,7 @@ func create_floating_text(text: String, pos: Vector3, css: String = "#38bdf8") -
 	label.render_priority = 5
 	label.outline_render_priority = 4
 	add_child(label)
-	floating_texts.append({"label": label, "timer": 0.0, "duration": 1.2})
+	floating_texts.append({"label": label, "timer": 0.0, "duration": 3.0})
 
 
 func update_pickup_effects(delta: float) -> void:
@@ -1006,8 +1006,8 @@ func update_pickup_effects(delta: float) -> void:
 		item.timer += delta
 		var progress: float = item.timer / item.duration
 		var label: Label3D = item.label
-		label.position.y += 30.0 * delta
-		var a := maxf(0.0, 1.0 - progress)
+		label.position.y += 12.0 * delta
+		var a := clampf((1.0 - progress) * 3.0, 0.0, 1.0)
 		label.modulate.a = a
 		label.outline_modulate.a = a
 		if progress >= 1.0:

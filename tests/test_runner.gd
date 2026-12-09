@@ -515,9 +515,16 @@ func _generator_settings_tests() -> void:
 		expected["dungeonDepth"] = restored.dungeon_depth
 		check(restored._new_level_map_text(restored.gen_options) == DungeonGenerator.generate(expected),
 			"new levels use the restored size, seed and weapon progression")
-	ui._gen_seed.text = ""
-	ui._gen_seed.text_changed.emit("")
-	check(game.saved_options.seed == null, "clearing the seed saves random generation")
+	var generator: Control = ui._views["generator"]
+	var seed_clear := generator.find_child("SeedClear", true, false) as Button
+	seed_clear.pressed.emit()
+	check(ui._gen_seed.text == "" and game.gen_options.seed == null and game.saved_options.seed == null,
+		"generator clear button removes and saves the seed for random generation")
+	seed_clear.pressed.emit()
+	ui._on_back()
+	ui._on_open_generator()
+	check(ui._gen_seed.text == "" and game.saved_options.seed == null,
+		"cleared seed remains empty after reopening the generator")
 	ui._on_open_seed_keypad()
 	var keypad: Control = ui._views["seed_keypad"]
 	(keypad.find_child("SeedKey1", true, false) as Button).pressed.emit()
@@ -1449,6 +1456,18 @@ func _effect_pool_tests() -> void:
 		"only surviving spark is submitted, with its own transform")
 	check(fx._b_mm.visible_instance_count == 1 and fx._b_buf[3] == 1.0 and fx._b_buf[16] == 1.0,
 		"only surviving blood instance is submitted, with its own transform and softness")
+	fx.create_floating_text("pickup", Vector3.ZERO, "#ffffff")
+	var label: Label3D = fx.floating_texts[0].label
+	fx.update_pickup_effects(2.0)
+	check(fx.floating_texts.size() == 1 and is_equal_approx(label.modulate.a, 1.0)
+		and is_equal_approx(label.position.y, 54.0),
+		"floating messages remain opaque for two seconds and rise slowly")
+	fx.update_pickup_effects(0.5)
+	check(is_equal_approx(label.modulate.a, 0.5) and is_equal_approx(label.outline_modulate.a, 0.5),
+		"floating messages and outlines fade together")
+	fx.update_pickup_effects(0.5)
+	check(fx.floating_texts.is_empty() and label.is_queued_for_deletion(),
+		"floating messages are removed after fading")
 	fx.add_explosion_flash(Vector3.ZERO, 0xffffff, 100)
 	var flash: Effects.LightSlot = fx.explosion_flashes[0].slot
 	fx.create_floating_text("pickup", Vector3.ZERO, "#ffffff")
