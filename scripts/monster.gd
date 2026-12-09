@@ -702,7 +702,7 @@ func update(delta: float, player_pos: Vector3) -> void:
 		los_timer -= dt
 		if los_timer <= 0.0:
 			los_timer = 0.12 + randf() * 0.06
-			has_los = game.collision.has_line_of_sight(position + Vector3(0, 40, 0), player_pos + Vector3(0, 20, 0))
+			has_los = game.collision.has_clear_attack_path(position + Vector3(0, 40, 0), player_pos + Vector3(0, 20, 0))
 		los = has_los
 	var can_attack: bool = attack_dist <= config.attackRange and los \
 		and (config.canCastSpells or _melee_height_ok(player_pos))
@@ -758,7 +758,10 @@ func update(delta: float, player_pos: Vector3) -> void:
 							spell_color, 10.0, 0.4)
 					if anim_timer >= total_duration * 0.5:
 						has_dealt_damage = true
-						if attack_dist <= config.attackRange and los:
+						if attack_dist <= config.attackRange:
+							has_los = game.collision.has_line_of_sight(position + Vector3(0, 40, 0), player_pos + Vector3(0, 20, 0))
+							los_timer = 0.12 + randf() * 0.06
+						if attack_dist <= config.attackRange and has_los:
 							game.launch_monster_projectile(self, pending_spell if pending_spell != "" else "MAGIC MISSILE", player_pos)
 				else:
 					if anim_timer >= total_duration * 0.5:
@@ -817,7 +820,7 @@ func _melee_height_ok(player_pos: Vector3) -> bool:
 func _in_melee_reach(player_pos: Vector3) -> bool:
 	if _attack_distance_to(player_pos) > MELEE_REACH or not _melee_height_ok(player_pos):
 		return false
-	return game.collision.has_line_of_sight(position + Vector3(0, 40, 0), player_pos + Vector3(0, -40, 0))
+	return game.collision.has_clear_attack_path(position + Vector3(0, 40, 0), player_pos + Vector3(0, -40, 0))
 
 
 func _recover_if_fallen() -> bool:

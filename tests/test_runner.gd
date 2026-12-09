@@ -36,6 +36,7 @@ func _run_tests() -> void:
 	await _spell_cadence_test()
 	await _monster_gesture_tests()
 	await _monster_personality_tests()
+	_chest_surprise_tests()
 	_effect_pool_tests()
 	await _xr_swing_tests()
 	await _webxr_ui_transition_test()
@@ -221,6 +222,22 @@ func _collision_unit_tests() -> void:
 		"line of sight in open air")
 	check(not cw.has_line_of_sight(Vector3(250, 50, 250), Vector3(250, -50, 250)),
 		"floor blocks line of sight through it")
+
+	var attack_world := CollisionWorld.new()
+	attack_world.add_triangle(Vector3(1, -10, -10), Vector3(1, 10, -10), Vector3(1, 10, 10))
+	attack_world.add_triangle(Vector3(1, -10, -10), Vector3(1, 10, 10), Vector3(1, -10, 10))
+	attack_world.build_grid()
+	check(not attack_world.has_clear_attack_path(Vector3.ZERO, Vector3(100, 0, 0))
+		and not attack_world.has_clear_attack_path(Vector3(100, 0, 0), Vector3.ZERO),
+		"attack path detects a thin wall near either endpoint")
+	var attack_box := CollisionWorld.Box.new()
+	attack_box.expand(Vector3(49, -10, -10))
+	attack_box.expand(Vector3(51, 10, 10))
+	attack_world.boxes.append(attack_box)
+	check(not attack_world.has_clear_attack_path(Vector3(10, 0, 0), Vector3(100, 0, 0)),
+		"attack path detects solid model boxes")
+	check(attack_world.has_clear_attack_path(Vector3(10, 20, 0), Vector3(100, 20, 0)),
+		"attack path remains clear above obstacles")
 
 	# offset_triangles_y: shifts triangle verts
 	var cw2 := CollisionWorld.new()
@@ -582,6 +599,9 @@ class PickupTestEffects:
 	func create_pickup_particle_burst(_pos: Vector3, _color_hex: int = 0x38bdf8) -> void:
 		pass
 
+	func create_treasure_drop_effect(_pos: Vector3) -> void:
+		pass
+
 
 class PickupTestUI:
 	extends GameUI
@@ -622,10 +642,10 @@ func _teleporter_proximity_tests() -> void:
 	game.active_teleporters.append({
 		"position": Vector3(0, 50, 0), "timer": 0.0, "beam": beam, "core": core, "rings": []
 	})
-	for y in [128.0 - 342.0, 128.0 + 342.0]:
+	for y in [-251.0, 551.0]:
 		game._update_teleporters(0.0, Vector3(0, y, 0))
 	check(game.descents == 0 and game.teleporter_cooldown <= 0.0,
-		"portal does not trigger on floors above or below")
+		"portal does not trigger beyond its vertical range above or below")
 	game._update_teleporters(0.0, Vector3(76, 128, 0))
 	check(game.descents == 0, "portal does not trigger outside its horizontal radius")
 	game._update_teleporters(0.0, Vector3(75, 128, 0))
@@ -633,11 +653,13 @@ func _teleporter_proximity_tests() -> void:
 	game._update_teleporters(0.0, Vector3(0, 128, 0))
 	check(game.descents == 1, "portal cooldown still prevents repeated transitions")
 	game.teleporter_cooldown = 0.0
-	game._update_teleporters(0.0, Vector3(0, 250, 0))
+	game._update_teleporters(0.0, Vector3(0, 550, 0))
 	check(game.descents == 2, "portal triggers at the vertical boundary")
 	game.teleporter_cooldown = 0.0
-	game._update_teleporters(0.0, Vector3(0, 251, 0))
+	game._update_teleporters(0.0, Vector3(0, 551, 0))
 	check(game.descents == 2, "portal does not trigger beyond the vertical boundary")
+	game._update_teleporters(0.0, Vector3(0, -250, 0))
+	check(game.descents == 3, "portal triggers at the lower vertical boundary")
 	game.free()
 
 
@@ -1045,10 +1067,133 @@ class MonsterTestGame:
 		shots += 1
 
 
+class MeleeTestGame:
+	extends Game
+	var hit: Monster = null
+
+	func apply_melee_hit(target: Monster, _direction: Vector3) -> void:
+		hit = target
+
+	func vibrate(_duration_ms: float, _weak: float, _strong: float) -> void:
+		pass
+
+
 func _test_monster(game: MonsterTestGame, model: MD2Model, family: String) -> Monster:
 	var mesh := model.create_instance("")
 	game.world_root.add_child(mesh)
 	return Monster.new(game, model, mesh, null, null, Monster.get_config(family), Vector3(0, 50, 0), 0.0, 1.0)
+
+
+class ChestSurpriseTestGame:
+	extends Game
+	var drops: Array[String] = []
+
+	func drop_treasure(_position: Vector3, _force_drop: bool = false, treasure_name: String = "", _silent: bool = false) -> void:
+		drops.append(treasure_name)
+
+
+class FixedChestSurpriseTestGame:
+	extends ChestSurpriseTestGame
+
+	func _chest_surprise(pos: Vector3, _roll: float) -> void:
+		super._chest_surprise(pos, 0.05)
+
+
+func _chest_surprise_tests() -> void:
+	print("\n--- Chest surprises ---")
+	var game := ChestSurpriseTestGame.new()
+	var effects := PickupTestEffects.new()
+	game.fx = effects
+	game.audio = PickupTestAudio.new()
+	game.add_child(game.fx)
+	game.add_child(game.audio)
+	game._chest_surprise(Vector3.ZERO, 0.05)
+	game._chest_surprise(Vector3.ZERO, 0.15)
+	game._chest_surprise(Vector3.ZERO, 0.35)
+	check(game.drops == ["POTION", "SPELLBOOK"] and effects.texts.size() == 2,
+		"rare supply and magic caches add the right rewards; ordinary finds do not")
+
+	var models := Parsers.ModelListParser.new()
+	models.parse("bin/modellist.dat")
+	var model := MD2Model.load_for_def(models.get_model_by_name("GOBLIN"))
+	var actor_game := MonsterTestGame.new()
+	var actors: Array = []
+	for i in 7:
+		actors.append(_test_monster(actor_game, model, "GOBLIN"))
+	actors[0].position = Vector3(901, 0, 0)
+	actors[1].position = Vector3(0, 151, 0)
+	actors[2].dead = true
+	actors[3].state = Monster.State.CHASE
+	for i in range(4, 7):
+		actors[i].position = Vector3(100 * (i - 3), 0, 0)
+	var extra := _test_monster(actor_game, model, "GOBLIN")
+	extra.position = Vector3(400, 0, 0)
+	actors.append(extra)
+	game.monsters = actors
+	game._chest_surprise(Vector3.ZERO, 0.25)
+	check(actors[0].state == Monster.State.IDLE and actors[1].state == Monster.State.IDLE
+		and actors[2].state == Monster.State.IDLE and actors[3].state == Monster.State.CHASE,
+		"ambush ignores distant, other-floor, dead, and already active monsters")
+	check(actors[4].state == Monster.State.ALERT and actors[5].state == Monster.State.ALERT
+		and actors[6].state == Monster.State.ALERT and extra.state == Monster.State.IDLE
+		and game.drops.back() == "COIN" and effects.texts.back() == "THE NOISE DREW MONSTERS!",
+		"ambush warns the player, awards a coin, and alerts at most three monsters")
+	game.drops.clear()
+	effects.texts.clear()
+	game.monsters.clear()
+	game._chest_surprise(Vector3.ZERO, 0.25)
+	check(game.drops.is_empty() and effects.texts.is_empty(), "ambush roll does nothing without eligible monsters")
+
+	var restored_chest := {"position": Vector3.ZERO, "is_open": false, "open_model_name": ""}
+	game.open_chest(restored_chest, true)
+	game.open_chest(restored_chest)
+	check(game.drops.is_empty() and effects.texts.is_empty(),
+		"restoring or reopening a chest cannot repeat its reward or surprise")
+	game.free()
+	actor_game.world_root.free()
+	Monster.clear_shared()
+
+	var opening := FixedChestSurpriseTestGame.new()
+	opening.fx = PickupTestEffects.new()
+	opening.audio = PickupTestAudio.new()
+	opening.add_child(opening.fx)
+	opening.add_child(opening.audio)
+	var chest := {"position": Vector3.ZERO, "is_open": false, "open_model_name": ""}
+	opening.open_chest(chest)
+	opening.open_chest(chest)
+	check(opening.drops == ["", "POTION"] and (opening.fx as PickupTestEffects).texts.size() == 1,
+		"opening a chest yields its normal drop and one surprise, never twice")
+	opening.free()
+
+	# Real bonus pickups are included in and reconstructed from the existing world snapshot.
+	var original := Game.new()
+	original.model_list.parse("bin/modellist.dat")
+	original.world_root = Node3D.new()
+	original.camera = Camera3D.new()
+	original.fx = PickupTestEffects.new()
+	original.audio = PickupTestAudio.new()
+	for child in [original.world_root, original.camera, original.fx, original.audio]:
+		original.add_child(child)
+	original.chests = [{"position": Vector3.ZERO, "is_open": true}]
+	original._chest_surprise(Vector3(0, 90, 0), 0.15)
+	var snapshot := original.capture_world_state()
+	check(snapshot.dr.size() == 1 and str(snapshot.dr[0].n).to_upper() == "SPELLBOOK",
+		"bonus cache pickup is saved as a world drop")
+
+	var resumed := Game.new()
+	resumed.model_list.parse("bin/modellist.dat")
+	resumed.world_root = Node3D.new()
+	resumed.camera = Camera3D.new()
+	resumed.fx = PickupTestEffects.new()
+	resumed.audio = PickupTestAudio.new()
+	for child in [resumed.world_root, resumed.camera, resumed.fx, resumed.audio]:
+		resumed.add_child(child)
+	resumed.chests = [{"position": Vector3.ZERO, "is_open": false, "open_model_name": ""}]
+	check(resumed.restore_world_state(snapshot) and resumed.chests[0].is_open
+		and resumed.active_pickups.size() == 1 and str(resumed.active_pickups[0].name).to_upper() == "SPELLBOOK",
+		"resume restores the opened chest and exactly one bonus pickup")
+	original.free()
+	resumed.free()
 
 
 func _fall_and_attack_tests() -> void:
@@ -1174,7 +1319,62 @@ func _fall_and_attack_tests() -> void:
 	blocked.anim_timer = 0.4
 	blocked.update(0.0, walled.target)
 	check(walled.damage == 0.0, "melee impact needs line of sight to the player")
+
+	# A caster must recheck cover at release, even while the periodic LOS cache is fresh.
+	walled.target = Vector3(200, 100, 0)
+	var walled_caster := _test_monster(walled, model, "SORCERER")
+	walled_caster.set_state(Monster.State.ATTACK)
+	walled_caster.set_animation(Monster.ANIMS.ATTACK, true)
+	walled_caster.anim_timer = 0.4
+	walled_caster.has_los = true
+	walled_caster.los_timer = 1.0
+	walled_caster.update(0.0, walled.target)
+	check(walled.shots == 0 and not walled_caster.has_los,
+		"caster does not release a spell through newly acquired cover")
+	walled.collision.clear()
+	walled_caster.set_state(Monster.State.CHASE)
+	walled_caster.set_state(Monster.State.ATTACK)
+	walled_caster.set_animation(Monster.ANIMS.ATTACK, true)
+	walled_caster.anim_timer = 0.4
+	walled_caster.has_los = false
+	walled_caster.los_timer = 1.0
+	walled_caster.update(0.0, walled.target)
+	check(walled.shots == 1 and walled_caster.has_los,
+		"caster releases a spell when cover clears during windup")
 	walled.world_root.free()
+
+	# Desktop melee selects the nearest visible target, not one behind a wall.
+	var fighter := MeleeTestGame.new()
+	fighter.camera = Camera3D.new()
+	root.add_child(fighter.camera)
+	fighter.camera.position = Vector3(0, 100, 0)
+	var near := _test_monster(game, model, "GOBLIN")
+	var farther := _test_monster(game, model, "GOBLIN")
+	near.position = Vector3(0, 50, -100)
+	farther.position = Vector3(70, 50, -100)
+	fighter.monsters = [near, farther]
+	fighter.check_player_attack_hit()
+	check(fighter.hit == near, "desktop melee hits the nearest target in an open room")
+	fighter.collision.add_triangle(Vector3(-5, -200, -50), Vector3(5, 400, -50), Vector3(-5, 400, -50))
+	fighter.collision.add_triangle(Vector3(-5, -200, -50), Vector3(5, -200, -50), Vector3(5, 400, -50))
+	fighter.collision.build_grid()
+	fighter.hit = null
+	fighter.check_player_attack_hit()
+	check(fighter.hit == farther, "desktop melee skips an obstructed target for a visible one")
+	fighter.monsters = [near]
+	fighter.hit = null
+	fighter.check_player_attack_hit()
+	check(fighter.hit == null, "desktop melee cannot hit through a wall")
+
+	fighter.audio = AudioManager.new()
+	fighter.trigger_weapon_attack()
+	fighter.weapon_anim_timer = 0.3
+	fighter.trigger_weapon_attack()
+	check(fighter.is_weapon_attacking and is_equal_approx(fighter.weapon_anim_timer, 0.3),
+		"repeated melee input does not restart a swing before impact")
+	fighter.audio.free()
+	fighter.camera.free()
+	fighter.free()
 
 	# Spell caster range check (3D distance)
 	var caster := _test_monster(game, model, "SORCERER")
