@@ -19,12 +19,12 @@ const WEAPON_PROGRESSION := [
 	"MORNINGSTAR", "SPIKEDFLAIL", "SPLITSWORD", "SUPERFLAMESWORD",
 ]
 
-const OBJECT_ORDER := ["CORRIDOR01", "CORRIDOR02", "CORRIDOR03", "CROSSING01", "CROSSING02", "CROSSING03", "ROOM02", "ROOM05", "ROOM06", "ROOM07", "ROOM08", "ROOM09", "ROOM10", "ROOM11"]
+const OBJECT_ORDER := ["CORRIDOR01", "CORRIDOR02", "CORRIDOR03", "CROSSING01", "CROSSING02", "CROSSING03", "ROOM02", "ROOM05", "ROOM06", "ROOM07", "ROOM08", "ROOM09", "ROOM10", "ROOM11", "ROOM12"]
 
 # Rooms only placed 20% of the time when picked.
-const RARE_ROOMS := ["ROOM02", "ROOM05", "ROOM06", "ROOM07", "ROOM08", "ROOM09", "ROOM10", "ROOM11"]
+const RARE_ROOMS := ["ROOM02", "ROOM05", "ROOM06", "ROOM07", "ROOM08", "ROOM09", "ROOM10", "ROOM11", "ROOM12"]
 # Big rooms: attach only to corridors, crossings never attach to them, 4-8 torches and 4-6 items.
-const LARGE_ROOMS := ["ROOM05", "ROOM07", "ROOM08", "ROOM09", "ROOM10", "ROOM11"]
+const LARGE_ROOMS := ["ROOM05", "ROOM07", "ROOM08", "ROOM09", "ROOM10", "ROOM11", "ROOM12"]
 
 const OBJECTS := {
 	"CORRIDOR01": [
@@ -92,6 +92,11 @@ const OBJECTS := {
 		{"pos": [520, 0], "out": DIR_E, "y": 0},
 		{"pos": [-520, 0], "out": DIR_W, "y": 0},
 	],
+	# Stone skatepark: a flat deck between two bowl-and-half-pipe valleys, built by tools/room_skatepark.py.
+	"ROOM12": [
+		{"pos": [723, 0], "out": DIR_E, "y": 0},
+		{"pos": [-723, 0], "out": DIR_W, "y": 0},
+	],
 }
 
 const BOUNDING_BOXES_FULL := {
@@ -109,6 +114,7 @@ const BOUNDING_BOXES_FULL := {
 	"ROOM09": [-438, -438, 438, 438],
 	"ROOM10": [-585, -666, 597, 677],
 	"ROOM11": [-592, -1008, 592, 992],
+	"ROOM12": [-786, -620, 786, 620],
 }
 
 const FLOOR_SLOTS := {
@@ -130,6 +136,9 @@ const FLOOR_SLOTS := {
 		[150.0, -250.0], [-150.0, -250.0], [380.0, -120.0], [-380.0, 120.0]],
 	"ROOM11": [[0.0, 0.0], [220.0, 150.0], [-220.0, 150.0], [220.0, -150.0], [-220.0, -150.0],
 		[0.0, 330.0], [0.0, -330.0], [230.0, -430.0], [-230.0, 430.0], [0.0, 560.0], [0.0, -560.0]],
+	# All on the flat deck (items are placed at the room's base height).
+	"ROOM12": [[0.0, 0.0], [240.0, 0.0], [-240.0, 0.0], [420.0, 0.0], [-420.0, 0.0], [320.0, 100.0],
+		[-320.0, -100.0], [80.0, -100.0], [-80.0, 100.0], [600.0, 80.0], [-600.0, -80.0]],
 }
 
 # Wall torch spots per piece: [local x, local z, facing rotation].
@@ -171,6 +180,10 @@ const TORCH_POSITIONS := {
 		[479, -370, 0], [479, 370, 0], [-479, -370, 180], [-479, 370, 180],
 		[-347, -486, 230], [-185, -580, 250], [0, -613, 270], [185, -580, 290], [347, -486, 310],
 		[-347, 486, 130], [-185, 580, 110], [0, 613, 90], [185, 580, 70], [347, 486, 50]],
+	# Deck-facing side of each column.
+	"ROOM12": [
+		[-480, 116, 90], [-480, -116, 270], [-160, 116, 90], [-160, -116, 270],
+		[160, 116, 90], [160, -116, 270], [480, 116, 90], [480, -116, 270]],
 }
 
 const MIN_SPIRAL_START_DISTANCE := 500.0
