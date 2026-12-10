@@ -103,6 +103,7 @@ var level_loading := false
 var level_load_in_flight := false
 var current_map_text := ""
 var current_map_key := "bundled"
+var current_map_seed := ""
 var built_object_count := 0
 var light_count := 0
 var fall_recovery_y := -FALL_RECOVERY_MARGIN
@@ -788,6 +789,7 @@ func save_current_run(background: bool = false) -> void:
 		"spellCounts": spell_counts.duplicate(),
 		"currentGunIndex": current_gun_index,
 		"dungeonGenerationOptions": gen_options.duplicate(),
+		"currentMapSeed": current_map_seed,
 		"normalMaps": normal_maps_enabled,
 		"music": audio.is_music_on(),
 		"world": capture_world_state(),
@@ -936,6 +938,7 @@ func _build_game_world(override_map_text: String) -> void:
 
 	var map_text := override_map_text
 	if map_text == "":
+		current_map_seed = ""
 		# A saved run resumes on the dungeon it was saved in; with no saved run, bin/level99.map is used when
 		# present, otherwise the bundled bin/level1.map (also used when the run was played on it); a run whose
 		# map is missing gets a new dungeon.
@@ -949,6 +952,7 @@ func _build_game_world(override_map_text: String) -> void:
 			map_text = ""
 		elif saved_map is String and saved_map != "":
 			map_text = saved_map
+			current_map_seed = saved_map_seed(saved_run, map_text)
 		elif saved_run is Dictionary:
 			map_text = _new_level_map_text(gen_options)
 			storage_set(MAP_KEY, map_text)
@@ -957,6 +961,7 @@ func _build_game_world(override_map_text: String) -> void:
 
 	current_map_text = map_text
 	current_map_key = hash_string(map_text) if map_text != "" else "bundled"
+	ui.set_current_seed(current_map_seed)
 
 	_ensure_data_loaded()
 	var level := Parsers.LevelMapParser.new()
@@ -1407,7 +1412,7 @@ func generate_and_load_new_level(descend: bool = false, override_options: Dictio
 	opts.merge(override_options, true)
 	opts["dungeonDepth"] = dungeon_depth
 	# Explicit generation requests (the menu's Generate Dungeon) always use the generator.
-	var map_text := _new_level_map_text(opts) if override_options.is_empty() else DungeonGenerator.generate(opts)
+	var map_text := _new_level_map_text(opts) if override_options.is_empty() else _generate_map_text(opts)
 	storage_set(MAP_KEY, map_text)
 	load_game_world(map_text)
 	update_weapon_mesh()
@@ -1436,11 +1441,30 @@ func _new_level_map_text(opts: Dictionary) -> String:
 	var custom := custom_map_text()
 	if custom != "":
 		print("Loading custom dungeon from %s..." % CUSTOM_MAP_PATH)
+		current_map_seed = ""
 		return custom
 	print("Generating new dungeon level...")
+	return _generate_map_text(opts)
+
+
+func _generate_map_text(opts: Dictionary) -> String:
 	var generation_opts := opts.duplicate()
 	generation_opts["dungeonDepth"] = dungeon_depth
+	var seed_value = generation_opts.get("seed")
+	if seed_value == null or str(seed_value) == "":
+		var rng := RandomNumberGenerator.new()
+		rng.randomize()
+		seed_value = str(rng.randi())
+	current_map_seed = str(seed_value)
+	generation_opts["seed"] = current_map_seed
 	return DungeonGenerator.generate(generation_opts)
+
+
+static func saved_map_seed(saved: Variant, map_text: String) -> String:
+	if saved is Dictionary and saved.get("currentMapSeed") is String \
+			and saved.get("world") is Dictionary and saved.world.get("k") == hash_string(map_text):
+		return saved.currentMapSeed
+	return ""
 
 # ---------------------------------------------------------------- Input
 

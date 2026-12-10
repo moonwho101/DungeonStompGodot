@@ -25,6 +25,7 @@ func _run_tests() -> void:
 	_collision_unit_tests()
 	_generator_unit_tests()
 	await _generator_settings_tests()
+	_current_seed_tests()
 	_weapon_pickup_tests()
 	_weapon_hud_tests()
 	_teleporter_proximity_tests()
@@ -572,6 +573,35 @@ func _generator_settings_tests() -> void:
 	game.free()
 	restored.free()
 	legacy.free()
+
+
+func _current_seed_tests() -> void:
+	print("\n--- Current dungeon seed ---")
+	var game := Game.new()
+	var options := {"numObjectsToPlace": 150, "seed": null}
+	var map_text := game._generate_map_text(options)
+	var random_seed := game.current_map_seed
+	check(random_seed != "" and options.seed == null and game.gen_options.seed == null,
+		"random generation records a seed without changing generator preferences")
+	check(map_text == DungeonGenerator.generate({"numObjectsToPlace": 150, "seed": random_seed,
+		"dungeonDepth": game.dungeon_depth}), "the displayed random seed recreates the dungeon")
+	var saved := {"currentMapSeed": random_seed, "world": {"k": Game.hash_string(map_text)}}
+	game.set_generation_options({"seed": "future seed"})
+	check(Game.saved_map_seed(saved, map_text) == random_seed,
+		"saved dungeon seed is independent of later generator settings")
+	check(Game.saved_map_seed(saved, map_text + "different") == ""
+		and Game.saved_map_seed({"world": saved.world}, map_text) == "",
+		"mismatched and older saved maps have no known seed")
+	game._generate_map_text({"numObjectsToPlace": 150, "seed": "00042"})
+	check(game.current_map_seed == "00042", "explicit seed retains its exact text")
+	var ui := GameUI.new()
+	root.add_child(ui)
+	ui.set_current_seed(random_seed)
+	check(ui._current_seed.text == "Seed: " + random_seed, "main menu displays the current seed")
+	ui.set_current_seed("")
+	check(ui._current_seed.text == "Seed: Unavailable", "main menu marks unknown seeds unavailable")
+	ui.free()
+	game.free()
 
 
 class PickupTestGame:

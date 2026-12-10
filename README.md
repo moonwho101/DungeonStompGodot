@@ -58,6 +58,8 @@ On desktop, a melee swing must finish before another starts, and walls block mel
 
 Generator settings are saved as you change them. Enter a seed with the keyboard or VR **Number Pad**; use **Clear** below the seed for random generation. Settings apply to new games and later levels; a custom `bin/level99.map`, if present, overrides normal generation. **Weapon Progression** is off by default.
 
+The main menu shows the current dungeon's seed, including automatically chosen random seeds. Random generation chooses a new seed for each dungeon. Custom, bundled, and older saved maps without recorded seeds show **Unavailable**.
+
 **Repeatable seeds:** [the Python generator](tools/generate_dungeonNewObjects.py) and [the game generator](scripts/generator.gd) produce identical map content for the same seed, room count, starting coordinates, weapon-progression setting and dungeon depth. Seeds are text (including leading zeros and Unicode); numeric `0` is also a valid seed. Empty or omitted seeds remain random. Both generators use a local RNG, shared UTF-16 FNV-1a hashing, mulberry32, and the same shuffle, sampling and rounding rules, including quality-check retries. Python's old seeded output has changed; Godot's non-BMP Unicode seeds also now use the shared hash.
 
 To generate a matching map offline, run `python tools\generate_dungeonNewObjects.py --seed "my-seed" --count 225`. This overwrites `bin/level1.map`; it does not replace `bin/level99.map`.
