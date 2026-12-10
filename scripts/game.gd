@@ -1144,12 +1144,15 @@ func get_pickup_definition(name: String) -> Dictionary:
 
 
 func add_pickup(node: Node3D, pos: Vector3, name: String, def: Dictionary) -> void:
-	active_pickups.append({
+	var pickup := {
 		"node": node, "position": pos, "original_y": pos.y, "name": name, "def": def,
 		"state": "ACTIVE", "float_timer": 0.0, "base_scale": node.scale.x,
 		# Pickups placed by the level get a stable index; drops from monsters and chests get -1.
 		"level_index": level_pickup_count if level_loading else -1,
-	})
+	}
+	active_pickups.append(pickup)
+	if ui != null and ui.minimap != null:
+		ui.minimap.pickup_added(pickup)
 	if level_loading:
 		level_pickup_count += 1
 
@@ -2220,6 +2223,8 @@ func _update_projectiles(delta: float) -> void:
 
 func _remove_pickup(index: int) -> void:
 	var pk: Dictionary = active_pickups[index]
+	if ui != null and ui.minimap != null:
+		ui.minimap.pickup_removed(pk)
 	var node: Node3D = pk.node
 	remove_level_object(node)
 	node.queue_free()

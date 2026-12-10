@@ -6,6 +6,7 @@ extends Control
 
 const VIEW_RADIUS := 1600.0
 const VIEW_RADIUS_SQ := (VIEW_RADIUS * 1.2) * (VIEW_RADIUS * 1.2)
+const ENTITY_CELL_SIZE := VIEW_RADIUS * 1.2
 const REDRAW_INTERVAL := 1.0 / 30.0
 const FLOOR_COLOR := Color("#1f3050")
 const WALL_COLOR := Color("#9fb3cf")
@@ -22,6 +23,10 @@ var _player_pos := Vector3.ZERO
 var _yaw := 0.0
 var _pitch := 0.0
 var _font: SystemFont
+var _entity_index_ready := false
+var _door_cells: Dictionary = {}
+var _chest_cells: Dictionary = {}
+var _pickup_cells: Dictionary = {}
 
 
 func _ready() -> void:
@@ -33,6 +38,58 @@ func _ready() -> void:
 
 func level_changed() -> void:
 	_baked_revision = -1
+	_entity_index_ready = false
+	_door_cells.clear()
+	_chest_cells.clear()
+	_pickup_cells.clear()
+
+
+func _entity_cell(pos: Vector3) -> Vector2i:
+	return Vector2i(floori(pos.x / ENTITY_CELL_SIZE), floori(pos.z / ENTITY_CELL_SIZE))
+
+
+func _index_entity(cells: Dictionary, entity: Dictionary) -> void:
+	var key := _entity_cell(entity.position)
+	if not cells.has(key):
+		cells[key] = []
+	cells[key].append(entity)
+
+
+func pickup_added(pickup: Dictionary) -> void:
+	if _entity_index_ready:
+		_index_entity(_pickup_cells, pickup)
+
+
+func pickup_removed(pickup: Dictionary) -> void:
+	if not _entity_index_ready:
+		return
+	var key := _entity_cell(pickup.position)
+	var cell: Array = _pickup_cells[key]
+	cell.erase(pickup)
+	if cell.is_empty():
+		_pickup_cells.erase(key)
+
+
+func _index_entities() -> void:
+	for door: Dictionary in game.doors:
+		_index_entity(_door_cells, door)
+	for chest: Dictionary in game.chests:
+		_index_entity(_chest_cells, chest)
+	for pickup: Dictionary in game.active_pickups:
+		_index_entity(_pickup_cells, pickup)
+	_entity_index_ready = true
+
+
+func _nearby_entities(cells: Dictionary, x: float, z: float) -> Array:
+	var radius := VIEW_RADIUS * 1.2
+	var min_cell := _entity_cell(Vector3(x - radius, 0, z - radius))
+	var max_cell := _entity_cell(Vector3(x + radius, 0, z + radius))
+	var nearby: Array = []
+	for cx in range(min_cell.x, max_cell.x + 1):
+		for cz in range(min_cell.y, max_cell.y + 1):
+			var cell: Array = cells.get(Vector2i(cx, cz), [])
+			nearby.append_array(cell)
+	return nearby
 
 
 func _bake() -> void:
@@ -128,6 +185,8 @@ func _draw() -> void:
 	var pz := _player_pos.z
 	draw_rect(Rect2(Vector2.ZERO, Vector2(size_px, size_px)), Color("#0a0e17"))
 
+	if not _entity_index_ready:
+		_index_entities()
 	if _baked_revision != game.collision.revision:
 		_bake()
 	if _level_mesh != null and _level_mesh.get_surface_count() > 0:
@@ -140,7 +199,7 @@ func _draw() -> void:
 	# Closed doors
 	var lines := PackedVector2Array()
 	var cw: CollisionWorld = game.collision
-	for door: Dictionary in game.doors:
+	for door: Dictionary in _nearby_entities(_door_cells, px, pz):
 		if door.is_open:
 			continue
 		var dp: Vector3 = door.position
@@ -159,7 +218,7 @@ func _draw() -> void:
 	var item_dots := PackedVector2Array()
 	var calm_dots := PackedVector2Array()
 	var hostile_dots := PackedVector2Array()
-	for chest in game.chests:
+	for chest in _nearby_entities(_chest_cells, px, pz):
 		if chest.is_open:
 			continue
 		var p: Vector3 = chest.position
@@ -167,7 +226,7 @@ func _draw() -> void:
 		var dz := p.z - pz
 		if dx * dx + dz * dz <= VIEW_RADIUS_SQ:
 			chest_dots.append(center + Vector2(dx, dz) * sc)
-	for pickup in game.active_pickups:
+	for pickup in _nearby_entities(_pickup_cells, px, pz):
 		if pickup.state != "ACTIVE":
 			continue
 		var p: Vector3 = pickup.position
@@ -178,7 +237,7 @@ func _draw() -> void:
 				health_dots.append(center + Vector2(dx, dz) * sc)
 			else:
 				item_dots.append(center + Vector2(dx, dz) * sc)
-	for m in game.monsters:
+	for m in cw.gather_nearby_actors(game.monsters, px, pz, VIEW_RADIUS * 1.2):
 		var p: Vector3 = m.position
 		var dx := p.x - px
 		var dz := p.z - pz

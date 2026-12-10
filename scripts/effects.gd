@@ -20,6 +20,8 @@ const EXPLOSION_FLASH_INTENSITY := 15000.0
 const EXPLOSION_FLASH_DURATION := 0.3
 
 const MAX_PARTICLES := 3072
+const EFFECT_BLOCK_SIZE := 32
+const MIN_EFFECT_CAPACITY := 32
 const PARTICLE_GRAVITY := 180.0
 # A three.js point of `size` covers size * tan(fov / 2) world units at any distance (fov 75).
 const POINT_TO_WORLD := 0.7673269879789604
@@ -180,6 +182,7 @@ var _p_life := PackedFloat32Array()
 var _p_next := 0
 var _p_high := 0
 var _p_alive := 0
+var _p_blocks := PackedInt32Array()
 var _p_mm: MultiMesh
 var _p_buf := PackedFloat32Array()
 
@@ -200,6 +203,7 @@ var _b_trail := PackedByteArray()
 var _b_next := 0
 var _b_high := 0
 var _b_alive := 0
+var _b_blocks := PackedInt32Array()
 var _b_mm: MultiMesh
 var _b_buf := PackedFloat32Array()
 
@@ -556,6 +560,18 @@ func _make_multimesh(shader_code: String, max_count: int, custom: bool, extra: S
 	return mm
 
 
+func _resize_effect_buffer(mm: MultiMesh, buf: PackedFloat32Array, count: int, stride: int, limit: int) -> PackedFloat32Array:
+	var capacity := mm.instance_count
+	if count > capacity or (capacity > MIN_EFFECT_CAPACITY and count <= capacity / 4):
+		var target := MIN_EFFECT_CAPACITY
+		while target < count:
+			target = mini(target * 2, limit)
+		mm.visible_instance_count = 0
+		mm.instance_count = target
+		buf.resize(target * stride)
+	return buf
+
+
 func _init_particles() -> void:
 	_p_pos.resize(MAX_PARTICLES)
 	_p_vel.resize(MAX_PARTICLES)
@@ -563,9 +579,10 @@ func _init_particles() -> void:
 	_p_size.resize(MAX_PARTICLES)
 	_p_age.resize(MAX_PARTICLES)
 	_p_life.resize(MAX_PARTICLES)
-	_p_buf.resize(MAX_PARTICLES * 16)
+	_p_blocks.resize(MAX_PARTICLES / EFFECT_BLOCK_SIZE)
+	_p_buf.resize(MIN_EFFECT_CAPACITY * 16)
 	_p_buf.fill(0.0) # Off-diagonal transform elements stay zero in every frame.
-	_p_mm = _make_multimesh(PARTICLE_SHADER, MAX_PARTICLES, false)
+	_p_mm = _make_multimesh(PARTICLE_SHADER, MIN_EFFECT_CAPACITY, false)
 
 
 func emit_particle(x: float, y: float, z: float, vx: float, vy: float, vz: float, color_hex: int, size: float, life: float) -> void:
@@ -579,6 +596,8 @@ func emit_particle(x: float, y: float, z: float, vx: float, vy: float, vz: float
 	if slot == -1:
 		slot = _p_next
 		_p_alive -= 1
+	else:
+		_p_blocks[slot / EFFECT_BLOCK_SIZE] += 1
 	_p_next = (slot + 1) % MAX_PARTICLES
 	_p_pos[slot] = Vector3(x, y, z)
 	_p_vel[slot] = Vector3(vx, vy, vz)
@@ -594,9 +613,16 @@ func emit_particle(x: float, y: float, z: float, vx: float, vy: float, vz: float
 func _update_particles(delta: float) -> void:
 	if _p_alive <= 0:
 		return
+	_p_buf = _resize_effect_buffer(_p_mm, _p_buf, _p_alive, 16, MAX_PARTICLES)
 	# Simulation uses ring slots; the renderer needs only the live prefix.
 	var drawn := 0
-	for i in _p_high:
+	var cursor := 0
+	while cursor < _p_high:
+		if cursor % EFFECT_BLOCK_SIZE == 0 and _p_blocks[cursor / EFFECT_BLOCK_SIZE] == 0:
+			cursor += EFFECT_BLOCK_SIZE
+			continue
+		var i := cursor
+		cursor += 1
 		var life := _p_life[i]
 		if life <= 0.0:
 			continue
@@ -604,6 +630,7 @@ func _update_particles(delta: float) -> void:
 		if age >= life:
 			_p_life[i] = 0.0
 			_p_alive -= 1
+			_p_blocks[i / EFFECT_BLOCK_SIZE] -= 1
 			continue
 		_p_age[i] = age
 		var v := _p_vel[i]
@@ -662,9 +689,10 @@ func _init_blood() -> void:
 	_b_growth.resize(MAX_BLOOD)
 	_b_floor.resize(MAX_BLOOD)
 	_b_trail.resize(MAX_BLOOD)
-	_b_buf.resize(MAX_BLOOD * 20)
+	_b_blocks.resize(MAX_BLOOD / EFFECT_BLOCK_SIZE)
+	_b_buf.resize(MIN_EFFECT_CAPACITY * 20)
 	_b_buf.fill(0.0)
-	_b_mm = _make_multimesh(BLOOD_SHADER, MAX_BLOOD, true, "soft = INSTANCE_CUSTOM.x;")
+	_b_mm = _make_multimesh(BLOOD_SHADER, MIN_EFFECT_CAPACITY, true, "soft = INSTANCE_CUSTOM.x;")
 
 
 func _emit_blood(x: float, y: float, z: float, vx: float, vy: float, vz: float, r: float, g: float, b: float, a: float,
@@ -679,6 +707,8 @@ func _emit_blood(x: float, y: float, z: float, vx: float, vy: float, vz: float, 
 	if slot == -1:
 		slot = _b_next
 		_b_alive -= 1
+	else:
+		_b_blocks[slot / EFFECT_BLOCK_SIZE] += 1
 	_b_next = (slot + 1) % MAX_BLOOD
 	_b_pos[slot] = Vector3(x, y, z)
 	_b_vel[slot] = Vector3(vx, vy, vz)
@@ -894,7 +924,13 @@ func _update_blood(delta: float) -> void:
 	if _b_alive <= 0:
 		return
 	var high := _b_high
-	for i in high:
+	var cursor := 0
+	while cursor < high:
+		if cursor % EFFECT_BLOCK_SIZE == 0 and _b_blocks[cursor / EFFECT_BLOCK_SIZE] == 0:
+			cursor += EFFECT_BLOCK_SIZE
+			continue
+		var i := cursor
+		cursor += 1
 		var life := _b_life[i]
 		if life <= 0.0:
 			_b_size[i] = 0.0
@@ -904,6 +940,7 @@ func _update_blood(delta: float) -> void:
 			_b_life[i] = 0.0
 			_b_size[i] = 0.0
 			_b_alive -= 1
+			_b_blocks[i / EFFECT_BLOCK_SIZE] -= 1
 			continue
 		_b_age[i] = age
 		var t := age / life
@@ -928,6 +965,7 @@ func _update_blood(delta: float) -> void:
 				_b_life[i] = 0.0
 				_b_size[i] = 0.0
 				_b_alive -= 1
+				_b_blocks[i / EFFECT_BLOCK_SIZE] -= 1
 				continue
 			if _b_trail[i] == 1 and t < 0.4 and randf() < 0.55:
 				_emit_blood(p.x, p.y, p.z, v.x * 0.15, v.y * 0.15, v.z * 0.15, c.r, c.g, c.b, 0.9,
@@ -937,7 +975,14 @@ func _update_blood(delta: float) -> void:
 		_b_col[i] = c
 	high = _b_high
 	var drawn := 0
-	for i in high:
+	_b_buf = _resize_effect_buffer(_b_mm, _b_buf, _b_alive, 20, MAX_BLOOD)
+	cursor = 0
+	while cursor < high:
+		if cursor % EFFECT_BLOCK_SIZE == 0 and _b_blocks[cursor / EFFECT_BLOCK_SIZE] == 0:
+			cursor += EFFECT_BLOCK_SIZE
+			continue
+		var i := cursor
+		cursor += 1
 		if _b_life[i] <= 0.0:
 			continue
 		var o := drawn * 20
@@ -963,6 +1008,7 @@ func clear_blood() -> void:
 		_b_life[i] = 0.0
 		_b_size[i] = 0.0
 	_b_alive = 0
+	_b_blocks.fill(0)
 	_b_high = 0
 	_b_next = 0
 	_b_mm.visible_instance_count = 0
@@ -1029,6 +1075,7 @@ func clear_world_effects() -> void:
 	clear_floating_texts()
 	_p_life.fill(0.0)
 	_p_alive = 0
+	_p_blocks.fill(0)
 	_p_high = 0
 	_p_next = 0
 	_p_mm.visible_instance_count = 0

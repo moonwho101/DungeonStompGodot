@@ -52,6 +52,35 @@ func _run() -> void:
 		_check(pixel.b > 0.8 and pixel.g > 0.6 and pixel.r < 0.4,
 			"%s: pixel at %s is blue (r=%.2f g=%.2f b=%.2f)" % [c[2], c[1], pixel.r, pixel.g, pixel.b])
 
+	map.game.active_teleporters.clear()
+	var chest := {"position": Vector3(600, 0, 0), "is_open": false}
+	map.game.chests.append(chest)
+	map.level_changed()
+	map.queue_redraw()
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var pixel := vp.get_texture().get_image().get_pixel(110, 80)
+	_check(pixel.r > 0.8 and pixel.g > 0.6 and pixel.b < 0.3, "indexed closed chest is drawn")
+	chest.is_open = true
+	var pickup := {"position": Vector3(-600, 0, 0), "state": "ACTIVE", "def": {"type": "health"}}
+	map.game.active_pickups.append(pickup)
+	map.pickup_added(pickup)
+	map.queue_redraw()
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var image := vp.get_texture().get_image()
+	pixel = image.get_pixel(110, 80)
+	_check(pixel.r < 0.3 and pixel.g < 0.3, "opening an indexed chest removes its dot")
+	pixel = image.get_pixel(50, 80)
+	_check(pixel.g > 0.7 and pixel.g > pixel.r * 1.5, "runtime health pickup is drawn")
+	map.pickup_removed(pickup)
+	map.game.active_pickups.clear()
+	map.queue_redraw()
+	await process_frame
+	await RenderingServer.frame_post_draw
+	pixel = vp.get_texture().get_image().get_pixel(50, 80)
+	_check(pixel.g < 0.3, "removing a pickup removes its dot")
+
 	vp.free()
 	print("")
 	print("=== %d passed, %d failed ===" % [_passes, _failures])
