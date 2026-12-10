@@ -183,6 +183,7 @@ If an OpenXR runtime and headset are active, Windows starts in **PCVR**. To forc
 | [tools/](tools/) | Python asset and level tooling |
 
 Repeated opaque, non-interactive 3DS props are instanced in spatial batches; pickups, openable containers, and transparent props remain independent.
+Particle and blood uploads grow and shrink with the live pools. The minimap uses spatial cells for nearby entities and the collision actor grid for moving monsters.
 
 ### Run the tests
 

@@ -36,7 +36,9 @@ func _run_tests() -> void:
 	await _spell_cadence_test()
 	await _monster_gesture_tests()
 	await _monster_personality_tests()
+	_monster_fixture_cleanup_tests()
 	_effect_pool_tests()
+	_minimap_index_tests()
 	await _xr_swing_tests()
 	await _webxr_ui_transition_test()
 	_webxr_input_test()
@@ -1070,6 +1072,11 @@ class MonsterTestGame:
 	func launch_monster_projectile(_monster: Monster, _spell: String, _target: Vector3) -> void:
 		shots += 1
 
+	func cleanup() -> void:
+		collision.clear()
+		monsters.clear()
+		world_root.free()
+
 
 class MeleeTestGame:
 	extends Game
@@ -1086,6 +1093,28 @@ func _test_monster(game: MonsterTestGame, model: MD2Model, family: String) -> Mo
 	var mesh := model.create_instance("")
 	game.world_root.add_child(mesh)
 	return Monster.new(game, model, mesh, null, null, Monster.get_config(family), Vector3(0, 50, 0), 0.0, 1.0)
+
+
+func _cleaned_monster_fixture_refs(model: MD2Model) -> Array[WeakRef]:
+	var game := MonsterTestGame.new()
+	var monster := _test_monster(game, model, "GOBLIN")
+	game.monsters.append(monster)
+	game.collision.index_actors(game.monsters)
+	game.collision._gather_triangles_for(monster, Vector3.ZERO, Vector3.ONE)
+	var refs: Array[WeakRef] = [weakref(game), weakref(monster), weakref(game.collision)]
+	game.cleanup()
+	return refs
+
+
+func _monster_fixture_cleanup_tests() -> void:
+	print("\n--- Monster fixture cleanup ---")
+	var models := Parsers.ModelListParser.new()
+	models.parse("bin/modellist.dat")
+	var model := MD2Model.load_for_def(models.get_model_by_name("GOBLIN"))
+	var refs := _cleaned_monster_fixture_refs(model)
+	check(refs[0].get_ref() == null and refs[1].get_ref() == null and refs[2].get_ref() == null,
+		"fixture teardown releases the game, monster and collision cache")
+	Monster.clear_shared()
 
 
 func _fall_and_attack_tests() -> void:
@@ -1233,7 +1262,7 @@ func _fall_and_attack_tests() -> void:
 	walled_caster.update(0.0, walled.target)
 	check(walled.shots == 1 and walled_caster.has_los,
 		"caster releases a spell when cover clears during windup")
-	walled.world_root.free()
+	walled.cleanup()
 
 	# Desktop melee selects the nearest visible target, not one behind a wall.
 	var fighter := MeleeTestGame.new()
@@ -1285,7 +1314,7 @@ func _fall_and_attack_tests() -> void:
 		caster.update(0.0, game.target)
 		check((game.shots == 1) == (height == 0.0),
 			"spell release rechecks height after windup (height %.0f)" % height)
-	game.world_root.free()
+	game.cleanup()
 	Monster.clear_shared()
 
 
@@ -1330,7 +1359,7 @@ func _monster_gesture_tests() -> void:
 	m.update(0.0, game.target)
 	check(m.state == Monster.State.ATTACK and m.current_anim.name == "ATTACK",
 		"attacking interrupts an unfinished wave")
-	game.world_root.free()
+	game.cleanup()
 	Monster.clear_shared()
 
 
@@ -1445,7 +1474,7 @@ func _monster_personality_tests() -> void:
 	chicken._tick_stench(0.1, 0.0)
 	check(game.fx.particles == 1, "chickenman emits no stench when distant or dead")
 
-	game.world_root.free()
+	game.cleanup()
 	Monster.clear_shared()
 
 
@@ -1473,7 +1502,7 @@ func _spell_cadence_test() -> void:
 		"30-second ranged casts: basic %d, heavy %d, savage %d" % [shots[0], shots[1], shots[2]])
 	check(shots[3] >= shots[0] * 2.0,
 		"xenoid casts as a major spellcaster at range (%d casts in 30 seconds)" % shots[3])
-	game.world_root.free()
+	game.cleanup()
 	Monster.clear_shared()
 
 
@@ -1527,7 +1556,7 @@ func _monster_movement_tests() -> void:
 		monster._tactical_movement(1.0 / fps, 1000.0, game.target)
 		check(absf(monster.position.z - monster.config.moveSpeed * 0.65 / fps) < 0.01,
 			"subdivided strafing preserves movement speed at %d FPS" % fps)
-	game.world_root.free()
+	game.cleanup()
 	Monster.clear_shared()
 
 
@@ -1548,6 +1577,55 @@ func _effect_pool_tests() -> void:
 		"only surviving spark is submitted, with its own transform")
 	check(fx._b_mm.visible_instance_count == 1 and fx._b_buf[3] == 1.0 and fx._b_buf[16] == 1.0,
 		"only surviving blood instance is submitted, with its own transform and softness")
+	fx.clear_world_effects()
+	for i in Effects.MAX_PARTICLES:
+		fx.emit_particle(i, 10, 0, 0, 0, 0, 0xffffff, 1, 10.0 if i == Effects.MAX_PARTICLES - 1 else 0.01)
+	for i in Effects.MAX_BLOOD:
+		fx._emit_blood(i, 10, 0, 0, 0, 0, 1, 0, 0, 1, 1,
+			10.0 if i == Effects.MAX_BLOOD - 1 else 0.01, 0, 0, 0, 1, 0, false)
+	fx.emit_particle(0, 10, 0, 0, 0, 0, 0xffffff, 1, 0.01)
+	fx._emit_blood(0, 10, 0, 0, 0, 0, 1, 0, 0, 1, 1, 0.01, 0, 0, 0, 1, 0, false)
+	check(fx._p_alive == Effects.MAX_PARTICLES and fx._b_alive == Effects.MAX_BLOOD
+		and fx._p_blocks[0] == Effects.EFFECT_BLOCK_SIZE and fx._b_blocks[0] == Effects.EFFECT_BLOCK_SIZE,
+		"overwriting full pools preserves live slot counts")
+	fx._update_particles(0.02)
+	fx._update_blood(0.02)
+	fx._update_particles(0.01)
+	fx._update_blood(0.01)
+	check(fx._p_alive == 1 and fx._p_mm.visible_instance_count == 1
+		and fx._p_buf.size() == Effects.MIN_EFFECT_CAPACITY * 16
+		and fx._p_buf[3] == Effects.MAX_PARTICLES - 1,
+		"sparse high-slot particle survives with a reduced upload buffer")
+	check(fx._b_alive == 1 and fx._b_mm.visible_instance_count == 1
+		and fx._b_buf.size() == Effects.MIN_EFFECT_CAPACITY * 20
+		and fx._b_buf[3] == Effects.MAX_BLOOD - 1,
+		"sparse high-slot blood survives with a reduced upload buffer")
+	fx.emit_particle(7, 10, 0, 0, 0, 0, 0xffffff, 1, 10)
+	fx._emit_blood(8, 10, 0, 0, 0, 0, 1, 0, 0, 1, 1, 10, 0, 0, 0, 1, 0, false)
+	fx._update_particles(0.01)
+	fx._update_blood(0.01)
+	check(fx._p_alive == 2 and fx._p_buf[3] == 7.0 and fx._p_buf[19] == Effects.MAX_PARTICLES - 1
+		and fx._b_alive == 2 and fx._b_buf[3] == 8.0 and fx._b_buf[23] == Effects.MAX_BLOOD - 1,
+		"reused ring slots and high-slot survivors are submitted in slot order")
+	fx.clear_world_effects()
+	fx.emit_particle(9, 10, 0, 0, 0, 0, 0xffffff, 1, 10)
+	fx._emit_blood(9, 10, 0, 0, 0, 0, 1, 0, 0, 1, 1, 10, 0, 0, 0, 1, 0, false)
+	fx._update_particles(0.01)
+	fx._update_blood(0.01)
+	check(fx._p_mm.visible_instance_count == 1 and fx._b_mm.visible_instance_count == 1,
+		"cleared effect block indexes accept new emissions")
+	fx.clear_world_effects()
+	seed(12345)
+	for i in 64:
+		fx._emit_blood(i, 100, 0, 0, 0, 0, 1, 0, 0, 1, 2, 10, 0, 0, 0, 0, 0, true)
+	fx._update_blood(0.01)
+	var blood_slots := 0
+	for count in fx._b_blocks:
+		blood_slots += count
+	check(fx._b_alive > 64 and fx._b_alive == blood_slots
+		and fx._b_mm.visible_instance_count == fx._b_alive
+		and fx._b_buf.size() == fx._b_mm.instance_count * 20,
+		"blood trails emitted during simulation are counted and submitted")
 	fx.create_floating_text("pickup", Vector3.ZERO, "#ffffff")
 	var label: Label3D = fx.floating_texts[0].label
 	fx.update_pickup_effects(2.0)
@@ -1569,6 +1647,68 @@ func _effect_pool_tests() -> void:
 		and fx._p_mm.visible_instance_count == 0 and fx._b_mm.visible_instance_count == 0,
 		"changing worlds releases transient effects immediately")
 	fx.free()
+
+
+class MinimapTestActor:
+	var position := Vector3.ZERO
+	var actor_cell := CollisionWorld.ACTOR_NOT_INDEXED
+
+
+func _minimap_index_tests() -> void:
+	print("\n--- Minimap entity index tests ---")
+	var map := Minimap.new()
+	var near := {"position": Vector3(-1919, 0, 0), "is_open": false}
+	var far := {"position": Vector3(10000, 0, 0), "is_open": false}
+	var pickup := {"position": Vector3(1919, 0, 0), "state": "ACTIVE"}
+	map.game = {"doors": [near, far], "chests": [near, far], "active_pickups": [pickup]}
+	map._index_entities()
+	check(map._nearby_entities(map._door_cells, 0, 0) == [near]
+		and map._nearby_entities(map._chest_cells, 0, 0) == [near]
+		and map._nearby_entities(map._pickup_cells, 0, 0) == [pickup],
+		"entity cells include nearby objects across negative and positive boundaries")
+	near.is_open = true
+	check(map._nearby_entities(map._door_cells, 0, 0)[0].is_open,
+		"indexed entities retain their changing state")
+	var drop := {"position": Vector3(-10, 0, 0), "state": "ACTIVE"}
+	map.pickup_added(drop)
+	map.pickup_removed(pickup)
+	check(map._nearby_entities(map._pickup_cells, 0, 0) == [drop],
+		"pickup additions and removals update the index")
+	map.level_changed()
+	map.game = {"doors": [far], "chests": [], "active_pickups": []}
+	map._index_entities()
+	check(map._nearby_entities(map._door_cells, 0, 0).is_empty()
+		and map._nearby_entities(map._pickup_cells, 0, 0).is_empty(),
+		"level changes discard old entity cells")
+	var game := Game.new()
+	var ui := GameUI.new()
+	ui.minimap = map
+	game.ui = ui
+	map.level_changed()
+	map.game = game
+	map._index_entities()
+	var node := Node3D.new()
+	root.add_child(node)
+	game.add_pickup(node, Vector3.ZERO, "test", {})
+	check(map._nearby_entities(map._pickup_cells, 0, 0).size() == 1,
+		"game pickup creation indexes runtime drops")
+	game._remove_pickup(0)
+	check(map._nearby_entities(map._pickup_cells, 0, 0).is_empty(),
+		"game pickup removal clears the minimap index")
+	game.free()
+	ui.free()
+	var cw := CollisionWorld.new()
+	var monster := MinimapTestActor.new()
+	monster.position = Vector3(10000, 0, 0)
+	var monsters: Array = [monster]
+	cw.index_actors(monsters)
+	check(cw.gather_nearby_actors(monsters, 0, 0, Minimap.ENTITY_CELL_SIZE).is_empty(),
+		"minimap monster query excludes distant indexed actors")
+	monster.position = Vector3(-1919, 0, 0)
+	cw.actor_moved(monster, monster.actor_cell, CollisionWorld.actor_cell(monster.position.x, monster.position.z))
+	check(cw.gather_nearby_actors(monsters, 0, 0, Minimap.ENTITY_CELL_SIZE).has(monster),
+		"moving monsters enter the minimap query without rebuilding the index")
+	map.free()
 
 
 # ---------------------------------------------------------------------------
