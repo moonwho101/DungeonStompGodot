@@ -4,7 +4,11 @@
   * Nave: six bays under a pointed rib vault (~950 high), with ridge rib and keystone bosses.
     Totem piers carry a pointed arcade opening into low side aisles; above it a triforium of
     spiral niches; slender teal shafts carry the ribs.
-  * Aisles: flat-ceilinged, each bay with a tall blind lancet; torches between them.
+  * Aisles: flat-ceilinged, each bay with a tall stained-glass lancet; torches between them.
+  * Colour (textures painted by tools/cathedral_textures.py): leaded-glass lancets with loot
+    medallions (sword, shield, potion), arcane rune portals in the rose windows, a starry vault
+    with gilded ribs, a glowing rune runner, skull and dragon-eye guild banners on the nave piers
+    and a d20 altar frontal.
   * Crossing: four great piers lift a lantern tower (~1170) with blind lancets and a rosette
     ceiling; a stone corona chandelier and a hanging crystal float above the floor labyrinth.
   * Transepts: vaulted arms ending in the north and south arches, each under a rose gable.
@@ -132,16 +136,16 @@ def rose(kit, frame, sc, yc, r):
     pts = [(math.cos(2 * math.pi * i / n), math.sin(2 * math.pi * i / n)) for i in range(n)]
     for i in range(n):
         (c0, s0), (c1, s1) = pts[i], pts[(i + 1) % n]
-        kit.tri('corridor10', centre + (0.5, 0.5),
+        kit.tri('cath_rose', centre + (0.5, 0.5),
                 frame.at(sc + r * c0, yc + r * s0, -2.0) + (0.5 + c0 / 2, 0.5 - s0 / 2),
                 frame.at(sc + r * c1, yc + r * s1, -2.0) + (0.5 + c1 / 2, 0.5 - s1 / 2))
-        kit.quad('entrance_uni1', frame.at(sc + r * c0, yc + r * s0, -2.0) + (i / 4.0, 0.0),
+        kit.quad('cath_gold', frame.at(sc + r * c0, yc + r * s0, -2.0) + (i / 4.0, 0.0),
                  frame.at(sc + r * c1, yc + r * s1, -2.0) + ((i + 1) / 4.0, 0.0),
                  frame.at(sc + ring * c1, yc + ring * s1, -2.0) + ((i + 1) / 4.0, 0.25),
                  frame.at(sc + ring * c0, yc + ring * s0, -2.0) + (i / 4.0, 0.25))
 
 
-def vault(kit, mapfn, a0, a1, tex='corridor08'):
+def vault(kit, mapfn, a0, a1, tex='cath_vault'):
     """Pointed barrel vault; mapfn(a, lat, y) -> (x, y, z), a runs along the vault's axis."""
     u = 0.0
     for (l0, y0), (l1, y1) in zip(PROFILE, PROFILE[1:]):
@@ -151,7 +155,7 @@ def vault(kit, mapfn, a0, a1, tex='corridor08'):
         u += du
 
 
-def rib(kit, mapfn, prof=PROFILE, half=10.0, d=16.0, tex='entrance_uni1'):
+def rib(kit, mapfn, prof=PROFILE, half=10.0, d=16.0, tex='cath_gold'):
     """Rib following prof just under the vault; mapfn(off, lat, y), off across the rib."""
     u = 0.0
     for p, q in zip(prof, prof[1:]):
@@ -170,10 +174,10 @@ def ridge(kit, mapfn, a0, a1, half=10.0, d=16.0):
     ys = SPRING + math.sqrt(VR ** 2 - (half + VOFF) ** 2)
     yb = PEAK - d
     du = (a1 - a0) / 100.0
-    kit.quad('entrance_uni1', mapfn(a0, -half, yb) + (0.0, 0.0), mapfn(a1, -half, yb) + (du, 0.0),
+    kit.quad('cath_gold', mapfn(a0, -half, yb) + (0.0, 0.0), mapfn(a1, -half, yb) + (du, 0.0),
              mapfn(a1, half, yb) + (du, 0.25), mapfn(a0, half, yb) + (0.0, 0.25))
     for off in (-half, half):
-        kit.quad('entrance_uni1', mapfn(a0, off, ys) + (0.0, 0.0), mapfn(a1, off, ys) + (du, 0.0),
+        kit.quad('cath_gold', mapfn(a0, off, ys) + (0.0, 0.0), mapfn(a1, off, ys) + (du, 0.0),
                  mapfn(a1, off, yb) + (du, 0.15), mapfn(a0, off, yb) + (0.0, 0.15))
 
 
@@ -241,26 +245,31 @@ def north_half():
                   for i in range(len(PIERS) - 1)]
     pierced_wall(kit, arcade, 0.0, L, TRI_Y, SPRING, tri_niches, depth=24.0)
 
-    for x in PIERS[1:-1]:
+    for i, x in enumerate(PIERS[1:-1]):
+        # heraldic banner on the nave face, hung from a gilded rod; red and blue alternate
+        z, u0 = W - 31.0, 0.0 if i % 2 == 0 else 0.5
+        kit.quad('cath_banner', (x - 28.0, 190.0, z, u0 + 0.5, 1.0), (x + 28.0, 190.0, z, u0, 1.0),
+                 (x + 28.0, 400.0, z, u0, 0.0), (x - 28.0, 400.0, z, u0 + 0.5, 0.0))
+        block(kit, 'cath_gold', 'cath_gold', x - 36.0, x + 36.0, W - 37.0, W - 31.0, 400.0, 407.0)
         plinth(kit, x, W, 40.0, FY, FY + 20)
         box_ring(kit, 'corridor03', x, W, 0.0, 30.0, FY + 20, AISLE_Y, 0.12, 0.38, 0.0, 2.0)
         capital(kit, x, W, 30.0, 40.0, AISLE_Y, TRI_Y)
         box_ring(kit, 'entrance_uni1', x, W - 10.0, 0.0, 10.0, TRI_Y, SPRING, 0.0, 0.2, 0.0, 2.0)  # vault shaft
 
     # aisle: ceiling and outer wall with a lancet per bay
-    kit.quad('corridor08', (WEST, AISLE_Y, W, WEST / 200, W / 200), (CX0, AISLE_Y, W, CX0 / 200, W / 200),
+    kit.quad('cath_vault', (WEST, AISLE_Y, W, WEST / 200, W / 200), (CX0, AISLE_Y, W, CX0 / 200, W / 200),
              (CX0, AISLE_Y, OUT, CX0 / 200, OUT / 200), (WEST, AISLE_Y, OUT, WEST / 200, OUT / 200))
     outer = WallFrame((CX0, OUT), (WEST, OUT))
-    lancets = [(CX0 - (PIERS[i] + PIERS[i + 1]) / 2, 45.0, 130.0, 320.0, 370.0, SPIRALS[(i + 1) % 2])
+    lancets = [(CX0 - (PIERS[i] + PIERS[i + 1]) / 2, 45.0, 130.0, 320.0, 370.0, 'cath_glass')
                for i in range(len(PIERS) - 1)]
     pierced_wall(kit, outer, 0.0, L, FY, AISLE_Y, lancets, depth=30.0)
 
     # transept arm
     tw = WallFrame((CX0, TZ), (CX0, W))       # s = TZ - z
-    pierced_wall(kit, tw, 0.0, TZ - OUT, FY, SPRING, [((TZ - OUT) / 2, 45.0, 130.0, 470.0, 540.0, 'corridor09')])
+    pierced_wall(kit, tw, 0.0, TZ - OUT, FY, SPRING, [((TZ - OUT) / 2, 45.0, 130.0, 470.0, 540.0, 'cath_glass')])
     rect(kit, tw, 'corridor03', TZ - OUT, TZ - W, AISLE_Y, SPRING)
     te = WallFrame((CX1, W), (CX1, TZ))       # s = z - W
-    pierced_wall(kit, te, 0.0, TZ - W, FY, SPRING, [(500.0 - W, 45.0, 130.0, 470.0, 540.0, 'corridor09')])
+    pierced_wall(kit, te, 0.0, TZ - W, FY, SPRING, [(500.0 - W, 45.0, 130.0, 470.0, 540.0, 'cath_glass')])
 
     def tmap(a, lat, y):
         return (CXC + lat, y, a)
@@ -276,7 +285,7 @@ def north_half():
 
     # choir wall with one tall lancet
     choir = WallFrame((AX, W), (CX1, W))      # s = AX - x
-    pierced_wall(kit, choir, 0.0, AX - CX1, FY, SPRING, [((AX - CX1) / 2, 45.0, 130.0, 470.0, 540.0, 'corridor09')])
+    pierced_wall(kit, choir, 0.0, AX - CX1, FY, SPRING, [((AX - CX1) / 2, 45.0, 130.0, 470.0, 540.0, 'cath_glass')])
     return kit
 
 
@@ -307,7 +316,9 @@ def floor(kit):
     kit.tris += shifted(sub, CXC)
     r_out = 214.0 * math.cos(math.pi / 16)
     for x0, x1 in ((WEST, CXC - r_out), (CXC + r_out, 860.0)):
-        flat(x0, x1, -36.0, 36.0, 'entrance_uni2', DECAL_Y, 100.0)
+        # crimson runner: u runs along it (one repeat per 144 units), v spans its width
+        kit.quad('cath_carpet', (x0, DECAL_Y, -36.0, x0 / 144.0, 1.0), (x1, DECAL_Y, -36.0, x1 / 144.0, 1.0),
+                 (x1, DECAL_Y, 36.0, x1 / 144.0, 0.0), (x0, DECAL_Y, 36.0, x0 / 144.0, 0.0))
         for sz in (1, -1):
             flat(x0, x1, *sorted((sz * 36.0, sz * 46.0)), 'entrance_uni1', DECAL_Y, 100.0)
     for sz in (1, -1):
@@ -389,7 +400,7 @@ def apse(kit):
     for i in range(n):
         a0, a1 = angs[i], angs[i + 1]
         for (l0, y0), (l1, y1) in zip(right, right[1:]):
-            kit.quad('corridor08', (AX + l0 * math.cos(a0), y0, l0 * math.sin(a0), i / 2.0, y0 / 200.0),
+            kit.quad('cath_vault', (AX + l0 * math.cos(a0), y0, l0 * math.sin(a0), i / 2.0, y0 / 200.0),
                      (AX + l0 * math.cos(a1), y0, l0 * math.sin(a1), (i + 1) / 2.0, y0 / 200.0),
                      (AX + l1 * math.cos(a1), y1, l1 * math.sin(a1), (i + 1) / 2.0, y1 / 200.0),
                      (AX + l1 * math.cos(a0), y1, l1 * math.sin(a0), i / 2.0, y1 / 200.0))
@@ -403,8 +414,8 @@ def apse(kit):
 
     # altar, its floating crystal and two obelisks
     block(kit, 'entrance_uni2', 'entrance_uni1', AX - 15.0, AX + 15.0, -50.0, 50.0, FY, FY + 45.0)
-    kit.quad('corridor09', (AX - 16.0, FY + 6, 35.0, 0.0, 1.0), (AX - 16.0, FY + 6, -35.0, 1.0, 1.0),
-             (AX - 16.0, FY + 41, -35.0, 1.0, 0.0), (AX - 16.0, FY + 41, 35.0, 0.0, 0.0))
+    kit.quad('cath_cloth', (AX - 16.0, FY + 6, 35.0, 1.0, 1.0), (AX - 16.0, FY + 6, -35.0, 0.0, 1.0),
+             (AX - 16.0, FY + 41, -35.0, 0.0, 0.0), (AX - 16.0, FY + 41, 35.0, 1.0, 0.0))
     crystal(kit, AX, 0.0, 300.0, 45.0, 90.0, 90.0)
     for sz in (1, -1):
         plinth(kit, AX, sz * 160.0, 24.0, FY, FY + 20)
