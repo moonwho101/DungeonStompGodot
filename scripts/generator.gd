@@ -204,6 +204,16 @@ const TORCH_POSITIONS := {
 		[1063, 109, 34], [1063, -109, 326]],
 }
 
+# Lights always placed with a room (no random draws): [local x, y above the floor, local z, r, g, b, type].
+const ROOM_LIGHTS := {
+	# Glows in the altar crystal and obelisk crystals, a spotlight onto the altar (tools/room_cathedral.py).
+	"ROOM14": [
+		[900.0, 260.0, 0.0, 11.0, 4.0, 14.0, "flicker"],
+		[900.0, 350.0, 160.0, 3.0, 12.0, 13.0, "flicker"],
+		[900.0, 350.0, -160.0, 3.0, 12.0, 13.0, "flicker"],
+		[860.0, 560.0, 0.0, 1.0, 0.75, 0.35, "Spotlight"]],
+}
+
 const MIN_SPIRAL_START_DISTANCE := 500.0
 const MAX_GENERATION_ATTEMPTS := 50
 const MASK32 := 0xFFFFFFFF
@@ -524,6 +534,17 @@ static func _generate_attempt(start_x: float, start_z: float, num_objects: int, 
 									entities.append({"type": "LIGHT_SOURCE", "name": "flicker", "x": world_x, "y": lamp_y, "z": world_z,
 										"rot": 0, "id": entity_id_idx, "state": 0, "color": [torch_r, torch_g, torch_b], "dir": [0.0, -1.0, 0.0]})
 									entity_id_idx += 1
+
+							for rl: Array in ROOM_LIGHTS.get(cand_name, []):
+								var lp := rotate(rl[0], rl[2], ang)
+								var light_x: float = Ox + lp[0]
+								var light_y: float = Oy + rl[1]
+								var light_z: float = Oz + lp[1]
+								entities.append({"type": "lamp_post", "x": light_x, "y": light_y, "z": light_z, "rot": 0, "id": entity_id_idx, "state": 0, "name": ""})
+								entity_id_idx += 1
+								entities.append({"type": "LIGHT_SOURCE", "name": rl[6], "x": light_x, "y": light_y, "z": light_z, "rot": 0,
+									"id": entity_id_idx, "state": 0, "color": [rl[3], rl[4], rl[5]], "dir": [0.0, -1.0, 0.0]})
+								entity_id_idx += 1
 
 							if cand_name != "CORRIDOR02":
 								var light_y := Oy + 170.0

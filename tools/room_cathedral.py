@@ -467,6 +467,16 @@ def exits():
     return [((WEXIT, 0.0), 2, 'DIR_W'), ((CXC, TEXIT), 1, 'DIR_N'), ((CXC, -TEXIT), 3, 'DIR_S')]
 
 
+def room_lights():
+    """(x, y, z, r, g, b, type): fixed lights the generators always place with this room. The game
+    draws a light 40 units above its y. An arcane glow fills the altar's floating crystal, cyan
+    glows fill the obelisk crystals and a warm spotlight falls from the apse vault onto the altar."""
+    return [(AX, 260.0, 0.0, 11.0, 4.0, 14.0, 'flicker'),
+            (AX, 350.0, 160.0, 3.0, 12.0, 13.0, 'flicker'),
+            (AX, 350.0, -160.0, 3.0, 12.0, 13.0, 'flicker'),
+            (AX - 40.0, 560.0, 0.0, 1.0, 0.75, 0.35, 'Spotlight')]
+
+
 def floor_slots():
     return [(-780.0, 0.0), (-580.0, 120.0), (-380.0, -120.0), (-180.0, 120.0), (20.0, -120.0), (180.0, 0.0),
             (500.0, 0.0), (500.0, 420.0), (500.0, -420.0), (780.0, 0.0), (-420.0, 290.0), (-20.0, -290.0),
@@ -503,6 +513,7 @@ def main():
         print('  exit: {"pos": [%g, %g], "out": %s}' % (x, z, d))
     print('  FLOOR_SLOTS: %s' % ', '.join('[%.1f, %.1f]' % s for s in floor_slots()))
     print('  TORCH_POSITIONS: %s' % ', '.join('[%d, %d, %d]' % t for t in torch_positions()))
+    print('  ROOM_LIGHTS: %s' % ', '.join('[%.1f, %.1f, %.1f, %.1f, %.2f, %.2f, "%s"]' % l for l in room_lights()))
     if not args.dry_run:
         action, obj_id = rb.write_object(args.objects, NAME, tris)
         print('  %s OBJECT %d %s in %s' % (action, obj_id, NAME, args.objects))

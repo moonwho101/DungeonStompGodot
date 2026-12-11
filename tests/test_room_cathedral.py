@@ -24,6 +24,7 @@ class CathedralTests(unittest.TestCase):
         self.assertEqual([e['pos'] for e in generator.OBJECTS[room.NAME]], [p for p, _, _ in room.exits()])
         self.assertEqual(generator.FLOOR_SLOTS[room.NAME], room.floor_slots())
         self.assertEqual(generator.TORCH_POSITIONS[room.NAME], room.torch_positions())
+        self.assertEqual(generator.ROOM_LIGHTS[room.NAME], room.room_lights())
 
     def test_floor_slots_clear_of_piers_and_altar(self):
         piers = [(x, sz * room.W, 40.0) for x in room.PIERS[1:-1] for sz in (1, -1)]

@@ -354,6 +354,17 @@ TORCH_POSITIONS = {
     ]
 }
 
+# Lights always placed with a room (no random draws): (local x, y above the floor, local z, r, g, b, type).
+ROOM_LIGHTS = {
+    # Glows in the altar crystal and obelisk crystals, a spotlight onto the altar (tools/room_cathedral.py).
+    'ROOM14': [
+        (900.0, 260.0, 0.0, 11.0, 4.0, 14.0, 'flicker'),
+        (900.0, 350.0, 160.0, 3.0, 12.0, 13.0, 'flicker'),
+        (900.0, 350.0, -160.0, 3.0, 12.0, 13.0, 'flicker'),
+        (860.0, 560.0, 0.0, 1.0, 0.75, 0.35, 'Spotlight')
+    ]
+}
+
 
 def get_world_bounds_full(name, ox, oz, rot):
     min_x, min_z, max_x, max_z = BOUNDING_BOXES_FULL[name]
@@ -719,6 +730,15 @@ def _generate_attempt(start_x, start_z, num_objects_to_place, strict=True,
                                     entity_id_idx += 1
                                 
                                 print(f"  -> Added {len(torch_positions)} wall torches with lights to {cand_name}")
+
+                            for lx, ly, lz, lr, lg, lb, ltype in ROOM_LIGHTS.get(cand_name, ()):
+                                rx, rz = rotate(lx, lz, ang)
+                                light = {'x': Ox + rx, 'y': Oy + ly, 'z': Oz + rz, 'rot': 0, 'state': 0}
+                                entities.append({**light, 'type': 'lamp_post', 'id': entity_id_idx, 'name': ''})
+                                entity_id_idx += 1
+                                entities.append({**light, 'type': 'LIGHT_SOURCE', 'name': ltype, 'id': entity_id_idx,
+                                                 'color': (lr, lg, lb), 'dir': (0.0, -1.0, 0.0)})
+                                entity_id_idx += 1
 
                             if cand_name != 'CORRIDOR02':
                                 # --- Point light at center of each object (110 units above) ---
