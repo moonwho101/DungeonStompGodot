@@ -781,6 +781,52 @@ func _monster_config_tests() -> void:
 # Asset-load tests (read game data files from disk)
 # ---------------------------------------------------------------------------
 
+# ROOM14 with a corridor on each exit: the player capsule must stand and move freely along the nave
+# out of the west door, across the transepts out of both side doors, and through an aisle arch.
+func _cathedral_collision_test(objs: Parsers.ObjectsDatParser, corridor: Parsers.ObjectDef) -> void:
+	var room: Parsers.ObjectDef = null
+	for obj: Parsers.ObjectDef in objs.objects.values():
+		if obj.name == "ROOM14":
+			room = obj
+			break
+	check(room != null and corridor != null, "Cathedral and corridor definitions exist")
+	if room == null or corridor == null:
+		return
+	var world := CollisionWorld.new()
+	# [definition, x, z, rotation degrees], placed like the generator places them.
+	for piece in [[room, 0.0, 0.0, 0.0], [corridor, -1278.0, 0.0, 0.0],
+			[corridor, 500.0, 1011.0, 90.0], [corridor, 500.0, -998.0, 90.0]]:
+		var definition: Parsers.ObjectDef = piece[0]
+		var basis := Basis(Vector3.UP, -deg_to_rad(piece[3]))
+		var offset := Vector3(piece[1], 0.0, piece[2])
+		for poly: Parsers.ObjectPoly in definition.polys:
+			var v := poly.verts
+			for i in range(0, v.size(), 15):
+				var corners: Array[Vector3] = []
+				for k in 3:
+					corners.append(basis * Vector3(v[i + k * 5], v[i + k * 5 + 1], v[i + k * 5 + 2]) + offset)
+				world.add_triangle(corners[0], corners[1], corners[2])
+	world.build_grid()
+	var path: Array[Vector3] = []
+	for x in range(-1000, 801, 25):
+		path.append(Vector3(x, 0, 0))
+	for z in range(-720, 721, 25):
+		path.append(Vector3(500, 0, z))
+	for z in range(0, 301, 25):
+		path.append(Vector3(-20, 0, z))
+	var supported := true
+	var clear := true
+	for p in path:
+		var pos := Vector3(p.x, 136.34178, p.z)
+		var grounded := world.resolve_capsule_world(pos, CollisionWorld.EYE_HEIGHT,
+			CollisionWorld.CAPSULE_RADIUS, CollisionWorld.CAPSULE_HEIGHT,
+			Vector3.ZERO, false, null, [], false, Vector3.ZERO)
+		supported = supported and grounded
+		clear = clear and absf(world.out_pos.x - pos.x) < 1.0 and absf(world.out_pos.z - pos.z) < 1.0
+	check(supported, "Cathedral floor and all three thresholds support the player capsule")
+	check(clear, "Cathedral nave, transepts, aisle arch and all three doors clear the player capsule")
+
+
 func _asset_load_tests() -> void:
 	print("\n--- Asset load tests ---")
 
@@ -805,6 +851,7 @@ func _asset_load_tests() -> void:
 		for p: Parsers.ObjectPoly in corridor.polys:
 			tri_count += p.verts.size() / 15
 	check(tri_count == 96, "CORRIDOR01 has 96 triangles (%d)" % tri_count)
+	_cathedral_collision_test(objs, corridor)
 
 	var models := Parsers.ModelListParser.new()
 	models.parse("bin/modellist.dat")

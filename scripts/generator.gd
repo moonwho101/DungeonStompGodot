@@ -19,12 +19,12 @@ const WEAPON_PROGRESSION := [
 	"MORNINGSTAR", "SPIKEDFLAIL", "SPLITSWORD", "SUPERFLAMESWORD",
 ]
 
-const OBJECT_ORDER := ["CORRIDOR01", "CORRIDOR02", "CORRIDOR03", "CROSSING01", "CROSSING02", "CROSSING03", "ROOM02", "ROOM05", "ROOM06", "ROOM07", "ROOM08", "ROOM09", "ROOM10", "ROOM11", "ROOM12"]
+const OBJECT_ORDER := ["CORRIDOR01", "CORRIDOR02", "CORRIDOR03", "CROSSING01", "CROSSING02", "CROSSING03", "ROOM02", "ROOM05", "ROOM06", "ROOM07", "ROOM08", "ROOM09", "ROOM10", "ROOM11", "ROOM12", "ROOM14"]
 
 # Rooms only placed 20% of the time when picked.
-const RARE_ROOMS := ["ROOM02", "ROOM05", "ROOM06", "ROOM07", "ROOM08", "ROOM09", "ROOM10", "ROOM11", "ROOM12"]
+const RARE_ROOMS := ["ROOM02", "ROOM05", "ROOM06", "ROOM07", "ROOM08", "ROOM09", "ROOM10", "ROOM11", "ROOM12", "ROOM14"]
 # Big rooms: attach only to corridors, crossings never attach to them, 4-8 torches and 4-6 items.
-const LARGE_ROOMS := ["ROOM05", "ROOM07", "ROOM08", "ROOM09", "ROOM10", "ROOM11", "ROOM12"]
+const LARGE_ROOMS := ["ROOM05", "ROOM07", "ROOM08", "ROOM09", "ROOM10", "ROOM11", "ROOM12", "ROOM14"]
 
 const OBJECTS := {
 	"CORRIDOR01": [
@@ -97,6 +97,12 @@ const OBJECTS := {
 		{"pos": [723, 0], "out": DIR_E, "y": 0},
 		{"pos": [-723, 0], "out": DIR_W, "y": 0},
 	],
+	# Cruciform Gothic cathedral: west front and both transept doors, built by tools/room_cathedral.py.
+	"ROOM14": [
+		{"pos": [-923, 0], "out": DIR_W, "y": 0},
+		{"pos": [500, 643], "out": DIR_N, "y": 0},
+		{"pos": [500, -643], "out": DIR_S, "y": 0},
+	],
 }
 
 const BOUNDING_BOXES_FULL := {
@@ -115,6 +121,7 @@ const BOUNDING_BOXES_FULL := {
 	"ROOM10": [-585, -666, 597, 677],
 	"ROOM11": [-592, -1008, 592, 992],
 	"ROOM12": [-786, -620, 786, 620],
+	"ROOM14": [-986, -706, 1120, 706],
 }
 
 const FLOOR_SLOTS := {
@@ -139,6 +146,8 @@ const FLOOR_SLOTS := {
 	# All on the flat deck (items are placed at the room's base height).
 	"ROOM12": [[0.0, 0.0], [240.0, 0.0], [-240.0, 0.0], [420.0, 0.0], [-420.0, 0.0], [320.0, 100.0],
 		[-320.0, -100.0], [80.0, -100.0], [-80.0, 100.0], [600.0, 80.0], [-600.0, -80.0]],
+	"ROOM14": [[-780.0, 0.0], [-580.0, 120.0], [-380.0, -120.0], [-180.0, 120.0], [20.0, -120.0], [180.0, 0.0],
+		[500.0, 0.0], [500.0, 420.0], [500.0, -420.0], [780.0, 0.0], [-420.0, 290.0], [-20.0, -290.0], [620.0, -160.0]],
 }
 
 # Wall torch spots per piece: [local x, local z, facing rotation].
@@ -184,6 +193,15 @@ const TORCH_POSITIONS := {
 	"ROOM12": [
 		[-480, 116, 90], [-480, -116, 270], [-160, 116, 90], [-160, -116, 270],
 		[160, 116, 90], [160, -116, 270], [480, 116, 90], [480, -116, 270]],
+	# Nave face of every pier, aisle walls between the lancets, west front, transept side walls, apse.
+	"ROOM14": [
+		[80, 170, 90], [80, -170, 270], [80, 340, 90], [80, -340, 270],
+		[-120, 170, 90], [-120, -170, 270], [-120, 340, 90], [-120, -340, 270],
+		[-320, 170, 90], [-320, -170, 270], [-320, 340, 90], [-320, -340, 270],
+		[-520, 170, 90], [-520, -170, 270], [-520, 340, 90], [-520, -340, 270],
+		[-720, 170, 90], [-720, -170, 270], [-720, 340, 90], [-720, -340, 270],
+		[-900, 290, 180], [-900, -290, 180], [300, 600, 180], [700, 600, 0], [300, -600, 180], [700, -600, 0],
+		[1063, 109, 34], [1063, -109, 326]],
 }
 
 const MIN_SPIRAL_START_DISTANCE := 500.0

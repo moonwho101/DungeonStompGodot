@@ -35,7 +35,8 @@ class DeterministicGenerationTests(unittest.TestCase):
                 original_state = random.getstate()
                 log = io.StringIO()
                 with contextlib.redirect_stdout(log):
-                    generator.generate(seed='0', num_objects_to_place=150)
+                    # '2' needs a quality retry, so repeating it also checks retried generations reproduce.
+                    generator.generate(seed='2', num_objects_to_place=150)
                     first = (root / 'bin' / 'level1.map').read_bytes()
                     generator.generate(seed=None, num_objects_to_place=150)
                     generator.generate(seed='', num_objects_to_place=150)
@@ -43,7 +44,7 @@ class DeterministicGenerationTests(unittest.TestCase):
                 self.assertIn('Dungeon quality check failed', log.getvalue())
                 self.assertEqual(random.getstate(), original_state)
                 with contextlib.redirect_stdout(io.StringIO()):
-                    generator.generate(seed='0', num_objects_to_place=150)
+                    generator.generate(seed='2', num_objects_to_place=150)
                 self.assertEqual(first, (root / 'bin' / 'level1.map').read_bytes())
 
     def test_python_matches_godot(self):
