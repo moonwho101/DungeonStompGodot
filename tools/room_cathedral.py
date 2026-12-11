@@ -402,9 +402,9 @@ def apse(kit):
     boss(kit, AX, 0.0)
 
     # altar, its floating crystal and two obelisks
-    block(kit, 'entrance_uni2', 'entrance_uni1', AX - 30.0, AX + 30.0, -100.0, 100.0, FY, FY + 90.0)
-    kit.quad('corridor09', (AX - 31.0, FY + 12, 70.0, 0.0, 1.0), (AX - 31.0, FY + 12, -70.0, 1.0, 1.0),
-             (AX - 31.0, FY + 82, -70.0, 1.0, 0.0), (AX - 31.0, FY + 82, 70.0, 0.0, 0.0))
+    block(kit, 'entrance_uni2', 'entrance_uni1', AX - 15.0, AX + 15.0, -50.0, 50.0, FY, FY + 45.0)
+    kit.quad('corridor09', (AX - 16.0, FY + 6, 35.0, 0.0, 1.0), (AX - 16.0, FY + 6, -35.0, 1.0, 1.0),
+             (AX - 16.0, FY + 41, -35.0, 1.0, 0.0), (AX - 16.0, FY + 41, 35.0, 0.0, 0.0))
     crystal(kit, AX, 0.0, 300.0, 45.0, 90.0, 90.0)
     for sz in (1, -1):
         plinth(kit, AX, sz * 160.0, 24.0, FY, FY + 20)
