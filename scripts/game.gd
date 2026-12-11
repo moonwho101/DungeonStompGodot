@@ -583,11 +583,20 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
 		if game_started:
 			save_current_run()
-	# In VR the desktop window usually isn't focused, so focus loss doesn't pause there.
+	# In VR the desktop window usually isn't focused, so focus loss doesn't pause there (see on_xr_focus_lost).
 	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT and xr_rig == null:
-		release_inputs()
-		if playing and world_ready:
-			pause_game_session()
+		_pause_on_focus_loss()
+
+
+# Called by XRRig when the OpenXR session loses input focus (e.g. the Quest Universal Menu opens).
+func on_xr_focus_lost() -> void:
+	_pause_on_focus_loss()
+
+
+func _pause_on_focus_loss() -> void:
+	release_inputs()
+	if playing and world_ready:
+		pause_game_session()
 
 
 func new_game() -> void:
