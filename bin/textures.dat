@@ -1886,6 +1886,30 @@ Alias  622   cath_cloth           OPAQUE  WHOLE  stonemain
 AddTexture  ..\Assets\cath_cloth_nm.jpg
 Alias  623   cath_cloth_nm           OPAQUE  WHOLE  stonemain
 
+AddTexture  ..\Assets\rot_sigil.jpg
+Alias  624   rot_sigil           OPAQUE  WHOLE  stonemain
+
+AddTexture  ..\Assets\rot_sigil_nm.jpg
+Alias  625   rot_sigil_nm           OPAQUE  WHOLE  stonemain
+
+AddTexture  ..\Assets\rot_chest.jpg
+Alias  626   rot_chest           OPAQUE  WHOLE  stonemain
+
+AddTexture  ..\Assets\rot_chest_nm.jpg
+Alias  627   rot_chest_nm           OPAQUE  WHOLE  stonemain
+
+AddTexture  ..\Assets\rot_crystal.jpg
+Alias  628   rot_crystal           OPAQUE  WHOLE  stonemain
+
+AddTexture  ..\Assets\rot_crystal_nm.jpg
+Alias  629   rot_crystal_nm           OPAQUE  WHOLE  stonemain
+
+AddTexture  ..\Assets\rot_window.jpg
+Alias  630   rot_window           OPAQUE  WHOLE  stonemain
+
+AddTexture  ..\Assets\rot_window_nm.jpg
+Alias  631   rot_window_nm           OPAQUE  WHOLE  stonemain
+
 END_FILE
 
 ** EVERYTHING BELOW "END_FILE" IS IGNORED **

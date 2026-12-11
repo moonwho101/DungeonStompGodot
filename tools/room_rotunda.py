@@ -1,16 +1,18 @@
 """Designs ROOM08, "the Sanctum of the Coiled Eye", from the dungeon's own building blocks.
 
 An octagonal rotunda with an entrance arch on each of its four sides, so it works as a hub:
-  * eight square totem pillars stand on a ring and carry a glowing teal ring beam,
-  * above the beam a clerestory drum of alternating totem / spiral panels rises into a stepped
-    dome capped by the corridor10 rosette as an oculus,
-  * a rosette medallion, a teal inlaid ring and four teal spokes on the floor point to the arches,
-  * each diagonal wall holds a pointed shrine niche with a spiral relief and an offering ledge,
-    flanked by torch spots.
+  * eight square totem pillars, each hung with a guild banner, stand on a ring and carry a gilded
+    ring beam,
+  * above the beam a clerestory of stained-glass loot windows (crown, key, gem, skull) rises
+    into a starry stepped dome with a gilded step, crowned by an arcane portal oculus,
+  * a glowing summoning sigil, a teal inlaid ring and four rune runners on the floor point to
+    the arches,
+  * each diagonal wall holds a pointed shrine niche, alternately a treasure-chest and a crystal
+    mural, with an offering ledge, flanked by torch spots.
 
-The walkable floor is completely flat (the player capsule has no step logic), every texture is
-one the corridor/room pieces already use, and the entrance arches are copied verbatim from
-ROOM05, so corridors join this room exactly as they join ROOM05.
+The walkable floor is completely flat (the player capsule has no step logic) and the entrance
+arches are copied verbatim from ROOM05, so corridors join this room exactly as they join ROOM05.
+The colourful textures are painted by tools/rotunda_textures.py and tools/cathedral_textures.py.
 
 Usage:
   python tools/room_rotunda.py            # add/replace ROOM08 in bin/Objects.dat
@@ -58,8 +60,8 @@ ARCH_TEXTURES = ('entrance_uni1', 'entrance_uni2', 'corridor05', 'corridor07')
 
 # corridor03 totem relief, corridor05 trapezoid keystone, corridor06/07 spirals, corridor08 plain dark,
 # corridor09 dark with a totem, corridor10 rosette, entrance_uni1/2 teal stone.
-NICHE_TEXTURES = ('corridor06', 'corridor07')
-DRUM_TEXTURES = ('corridor09', 'corridor06', 'corridor09', 'corridor07')
+# Shrine murals painted by tools/rotunda_textures.py: a treasure chest and a crystal cluster.
+NICHE_TEXTURES = ('rot_chest', 'rot_crystal')
 
 
 # ---------------------------------------------------------------- small geometry kit
@@ -296,8 +298,9 @@ def east_wall(kit):
     kit.quad('corridor01', planar(H, FY, z0, 256.0), planar(EXIT, FY, z0, 256.0),
              planar(EXIT, FY, z1, 256.0), planar(H, FY, z1, 256.0))
     x0 = RING_OUT
-    kit.quad('entrance_uni1', (x0, DECAL_Y, -SPOKE_HALF, 0.0, 0.0), (EXIT, DECAL_Y, -SPOKE_HALF, (EXIT - x0) / 80.0, 0.0),
-             (EXIT, DECAL_Y, SPOKE_HALF, (EXIT - x0) / 80.0, 1.0), (x0, DECAL_Y, SPOKE_HALF, 0.0, 1.0))
+    # glowing rune runner: u runs along it (one repeat per 80 units), v spans its width
+    kit.quad('cath_carpet', (x0, DECAL_Y, -SPOKE_HALF, x0 / 80.0, 1.0), (EXIT, DECAL_Y, -SPOKE_HALF, EXIT / 80.0, 1.0),
+             (EXIT, DECAL_Y, SPOKE_HALF, EXIT / 80.0, 0.0), (x0, DECAL_Y, SPOKE_HALF, x0 / 80.0, 0.0))
 
 
 def diagonal_wall(kit, niche_tex):
@@ -359,7 +362,7 @@ def box_ring(kit, tex, cx, cz, phi, half, y0, y1, u0=0.0, u1=1.0, v0=0.0, v1=1.0
     return corners
 
 
-def pillar(kit, phi):
+def pillar(kit, phi, banner_u=0.0):
     cx, cz = PILLAR_R * math.cos(phi), PILLAR_R * math.sin(phi)
     for tex, half, y0, y1 in (('entrance_uni2', 44.0, FY, FY + 20), ('entrance_uni1', 34.0, FY + 20, FY + 34)):
         top = box_ring(kit, tex, cx, cz, phi, half, y0, y1)
@@ -376,16 +379,24 @@ def pillar(kit, phi):
         n = (i + 1) % 4
         kit.quad('corridor05', (lo[i][0], 320.0, lo[i][1], 0.2, 0.97), (lo[n][0], 320.0, lo[n][1], 0.8, 0.97),
                  (hi[n][0], BEAM_Y, hi[n][1], 0.97, 0.03), (hi[i][0], BEAM_Y, hi[i][1], 0.03, 0.03))
+    # guild banner on the face towards the centre, above the torch spot (banner_u picks the half)
+    d = PILLAR_HALF + 1.0
+
+    def at(lat, y):
+        return (cx - ax * d + bx * lat, y, cz - az * d + bz * lat)
+    kit.quad('cath_banner', at(-22.0, 180.0) + (banner_u, 1.0), at(22.0, 180.0) + (banner_u + 0.5, 1.0),
+             at(22.0, 316.0) + (banner_u + 0.5, 0.0), at(-22.0, 316.0) + (banner_u, 0.0))
 
 
-def band(kit, tex, poly_a, ya, poly_b, yb, segments_tex=None):
-    """Side surface between two matching polylines (closed), one texture repeat per segment."""
+def band(kit, tex, poly_a, ya, poly_b, yb, segments_tex=None, v0=0.0, v1=1.0):
+    """Side surface between two matching polylines (closed), one texture repeat per segment
+    (v1 at the poly_a edge, v0 at the poly_b edge)."""
     n = len(poly_a)
     for i in range(n):
         j = (i + 1) % n
         t = segments_tex[i % len(segments_tex)] if segments_tex else tex
-        kit.quad(t, (poly_a[i][0], ya, poly_a[i][1], 0.0, 1.0), (poly_a[j][0], ya, poly_a[j][1], 1.0, 1.0),
-                 (poly_b[j][0], yb, poly_b[j][1], 1.0, 0.0), (poly_b[i][0], yb, poly_b[i][1], 0.0, 0.0))
+        kit.quad(t, (poly_a[i][0], ya, poly_a[i][1], 0.0, v1), (poly_a[j][0], ya, poly_a[j][1], 1.0, v1),
+                 (poly_b[j][0], yb, poly_b[j][1], 1.0, v0), (poly_b[i][0], yb, poly_b[i][1], 0.0, v0))
 
 
 def disc(kit, tex, poly, y, radius):
@@ -417,33 +428,38 @@ def build_room():
         diagonal_wall(quarter, NICHE_TEXTURES[k % 2])
         room.extend(quarter, k)
 
-    # floor, medallion, inlaid ring
+    # summoning sigil, inlaid ring and rune runners to the arches
     floor = octagon(H, C)
     room.fan('corridor01', [planar(x, FY, z, 256.0) for x, z in floor])
-    disc(room, 'corridor10', regular(MEDALLION_SIDES, MEDALLION_R), DECAL_Y, MEDALLION_R)
+    disc(room, 'rot_sigil', regular(MEDALLION_SIDES, MEDALLION_R), DECAL_Y, MEDALLION_R)
     annulus(room, 'entrance_uni1', regular(RING_SIDES, RING_OUT), regular(RING_SIDES, RING_IN), DECAL_Y,
             lambda x, z: (x / 80.0, z / 80.0))
 
     # totem pillars carrying the ring beam (same 16 sides as the drum, so their edges line up)
     for i in range(8):
-        pillar(room, math.radians(22.5 + 45 * i))
+        pillar(room, math.radians(22.5 + 45 * i), 0.5 * (i % 2))
     beam_in, beam_out = regular(DRUM_SIDES, BEAM_IN), regular(DRUM_SIDES, BEAM_OUT)
     annulus(room, 'entrance_uni2', beam_out, beam_in, BEAM_Y, lambda x, z: (x / 100.0, z / 100.0))
-    band(room, 'entrance_uni1', beam_out, BEAM_Y, beam_out, CEIL_Y)
-    band(room, 'entrance_uni1', beam_in, BEAM_Y, beam_in, CEIL_Y)
+    band(room, 'cath_gold', beam_out, BEAM_Y, beam_out, CEIL_Y, v1=0.25)
+    band(room, 'cath_gold', beam_in, BEAM_Y, beam_in, CEIL_Y, v1=0.25)
 
-    # flat ceiling between the coves and the beam
+    # starry ceiling between the coves and the beam
     cove_edge = octagon(H - COVE_IN, C - COVE_IN * math.sqrt(2))
-    annulus(room, 'corridor08', cove_edge, beam_out, CEIL_Y, lambda x, z: (x / 200.0, z / 200.0))
+    annulus(room, 'cath_vault', cove_edge, beam_out, CEIL_Y, lambda x, z: (x / 200.0, z / 200.0))
 
-    # clerestory drum, stepped dome and rosette oculus
+    # clerestory of loot windows: each panel shows one cell of the 2 x 2 rot_window atlas
     drum = regular(DRUM_SIDES, BEAM_IN)
-    band(room, None, drum, CEIL_Y, drum, DRUM_TOP, DRUM_TEXTURES)
-    dome_tex = ('corridor08', 'entrance_uni1', 'corridor08')
-    for (r0, y0), (r1, y1), tex in zip(DOME, DOME[1:], dome_tex):
-        band(room, tex, regular(DRUM_SIDES, r0), y0, regular(DRUM_SIDES, r1), y1)
+    for i in range(DRUM_SIDES):
+        (x0, z0), (x1, z1) = drum[i], drum[(i + 1) % DRUM_SIDES]
+        cu, cv = 0.5 * (i % 2), 0.5 * ((i // 2) % 2)
+        room.quad('rot_window', (x0, CEIL_Y, z0, cu, cv + 0.5), (x1, CEIL_Y, z1, cu + 0.5, cv + 0.5),
+                  (x1, DRUM_TOP, z1, cu + 0.5, cv), (x0, DRUM_TOP, z0, cu, cv))
+    # starry stepped dome with a gilded step, crowned by an arcane portal oculus
+    for (r0, y0), (r1, y1), tex in zip(DOME, DOME[1:], ('cath_vault', 'cath_gold', 'cath_vault')):
+        band(room, tex, regular(DRUM_SIDES, r0), y0, regular(DRUM_SIDES, r1), y1,
+             v1=0.25 if tex == 'cath_gold' else 1.0)
     r_top, y_top = DOME[-1]
-    disc(room, 'corridor10', regular(DRUM_SIDES, r_top), y_top, r_top)
+    disc(room, 'cath_rose', regular(DRUM_SIDES, r_top), y_top, r_top)
 
     # keep each texture's triangles together so Objects.dat stays compact
     order = {}

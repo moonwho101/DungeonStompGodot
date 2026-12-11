@@ -212,6 +212,7 @@ godot --xr-mode off --path . -- --no-xr --test-level=long_corridor --autostart -
 |---|---|
 | [long_corridor](tests/levels/long_corridor.map) | One straight ~14,000-unit corridor with an open far end, no monsters or items. Shows how distant geometry, fog, and the sky meet. |
 | [cathedral](tests/levels/cathedral.map) | ROOM14 (built by `python tools/room_cathedral.py`) with a corridor on all three doors and a dozen torches. |
+| [rotunda](tests/levels/rotunda.map) | ROOM08 (built by `python tools/room_rotunda.py`, textures by `python tools/rotunda_textures.py`) with a corridor on all four doors and eight torches. |
 | [slith_lair](tests/levels/slith_lair.map) | Slith model, weapon, and health bar. |
 | [xenoid_lair](tests/levels/xenoid_lair.map) | Xenoid model and health bar. |
 | [chickenman_lair](tests/levels/chickenman_lair.map) | Chickenman model and health bar. |
