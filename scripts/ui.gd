@@ -84,6 +84,7 @@ var _font_button: FontVariation
 var _views: Dictionary = {}
 var _current_view := "main"
 var _prompt: Label
+var _current_seed: Label
 var _status: Label
 var _btn_new: Button
 var _btn_resume: Button
@@ -1113,6 +1114,10 @@ func _build_menu(root: Control) -> void:
 	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	main.add_child(_prompt)
+	_current_seed = _label("Seed: Unavailable", _font, 16, Color("#cbd5e1"))
+	_current_seed.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_current_seed.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+	main.add_child(_current_seed)
 	_btn_new = _menu_button("New Game", true)
 	_btn_resume = _menu_button("Resume")
 	_btn_resume.disabled = true
@@ -1510,6 +1515,10 @@ func is_menu_visible() -> bool:
 
 func set_prompt(text: String) -> void:
 	_prompt.text = text
+
+
+func set_current_seed(seed_text: String) -> void:
+	_current_seed.text = "Seed: %s" % (seed_text if seed_text != "" else "Unavailable")
 
 
 # Web build only: updates the main menu's VR button (no-op elsewhere, where the button doesn't exist).

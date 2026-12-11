@@ -19,12 +19,12 @@ const WEAPON_PROGRESSION := [
 	"MORNINGSTAR", "SPIKEDFLAIL", "SPLITSWORD", "SUPERFLAMESWORD",
 ]
 
-const OBJECT_ORDER := ["CORRIDOR01", "CORRIDOR02", "CORRIDOR03", "CROSSING01", "CROSSING02", "CROSSING03", "ROOM02", "ROOM05", "ROOM06", "ROOM07", "ROOM08", "ROOM09", "ROOM10", "ROOM11", "ROOM12"]
+const OBJECT_ORDER := ["CORRIDOR01", "CORRIDOR02", "CORRIDOR03", "CROSSING01", "CROSSING02", "CROSSING03", "ROOM02", "ROOM05", "ROOM06", "ROOM07", "ROOM08", "ROOM09", "ROOM10", "ROOM11", "ROOM12", "ROOM14"]
 
 # Rooms only placed 20% of the time when picked.
-const RARE_ROOMS := ["ROOM02", "ROOM05", "ROOM06", "ROOM07", "ROOM08", "ROOM09", "ROOM10", "ROOM11", "ROOM12"]
+const RARE_ROOMS := ["ROOM02", "ROOM05", "ROOM06", "ROOM07", "ROOM08", "ROOM09", "ROOM10", "ROOM11", "ROOM12", "ROOM14"]
 # Big rooms: attach only to corridors, crossings never attach to them, 4-8 torches and 4-6 items.
-const LARGE_ROOMS := ["ROOM05", "ROOM07", "ROOM08", "ROOM09", "ROOM10", "ROOM11", "ROOM12"]
+const LARGE_ROOMS := ["ROOM05", "ROOM07", "ROOM08", "ROOM09", "ROOM10", "ROOM11", "ROOM12", "ROOM14"]
 
 const OBJECTS := {
 	"CORRIDOR01": [
@@ -97,6 +97,12 @@ const OBJECTS := {
 		{"pos": [723, 0], "out": DIR_E, "y": 0},
 		{"pos": [-723, 0], "out": DIR_W, "y": 0},
 	],
+	# Cruciform Gothic cathedral: west front and both transept doors, built by tools/room_cathedral.py.
+	"ROOM14": [
+		{"pos": [-923, 0], "out": DIR_W, "y": 0},
+		{"pos": [500, 643], "out": DIR_N, "y": 0},
+		{"pos": [500, -643], "out": DIR_S, "y": 0},
+	],
 }
 
 const BOUNDING_BOXES_FULL := {
@@ -115,6 +121,7 @@ const BOUNDING_BOXES_FULL := {
 	"ROOM10": [-585, -666, 597, 677],
 	"ROOM11": [-592, -1008, 592, 992],
 	"ROOM12": [-786, -620, 786, 620],
+	"ROOM14": [-986, -706, 1120, 706],
 }
 
 const FLOOR_SLOTS := {
@@ -139,6 +146,8 @@ const FLOOR_SLOTS := {
 	# All on the flat deck (items are placed at the room's base height).
 	"ROOM12": [[0.0, 0.0], [240.0, 0.0], [-240.0, 0.0], [420.0, 0.0], [-420.0, 0.0], [320.0, 100.0],
 		[-320.0, -100.0], [80.0, -100.0], [-80.0, 100.0], [600.0, 80.0], [-600.0, -80.0]],
+	"ROOM14": [[-780.0, 0.0], [-580.0, 120.0], [-380.0, -120.0], [-180.0, 120.0], [20.0, -120.0], [180.0, 0.0],
+		[500.0, 0.0], [500.0, 420.0], [500.0, -420.0], [780.0, 0.0], [-420.0, 290.0], [-20.0, -290.0], [620.0, -160.0]],
 }
 
 # Wall torch spots per piece: [local x, local z, facing rotation].
@@ -184,6 +193,25 @@ const TORCH_POSITIONS := {
 	"ROOM12": [
 		[-480, 116, 90], [-480, -116, 270], [-160, 116, 90], [-160, -116, 270],
 		[160, 116, 90], [160, -116, 270], [480, 116, 90], [480, -116, 270]],
+	# Nave face of every pier, aisle walls between the lancets, west front, transept side walls, apse.
+	"ROOM14": [
+		[80, 170, 90], [80, -170, 270], [80, 340, 90], [80, -340, 270],
+		[-120, 170, 90], [-120, -170, 270], [-120, 340, 90], [-120, -340, 270],
+		[-320, 170, 90], [-320, -170, 270], [-320, 340, 90], [-320, -340, 270],
+		[-520, 170, 90], [-520, -170, 270], [-520, 340, 90], [-520, -340, 270],
+		[-720, 170, 90], [-720, -170, 270], [-720, 340, 90], [-720, -340, 270],
+		[-900, 290, 180], [-900, -290, 180], [300, 600, 180], [700, 600, 0], [300, -600, 180], [700, -600, 0],
+		[1063, 109, 34], [1063, -109, 326]],
+}
+
+# Lights always placed with a room (no random draws): [local x, y above the floor, local z, r, g, b, type].
+const ROOM_LIGHTS := {
+	# Glows in the altar crystal and obelisk crystals, a spotlight onto the altar (tools/room_cathedral.py).
+	"ROOM14": [
+		[900.0, 260.0, 0.0, 11.0, 4.0, 14.0, "flicker"],
+		[900.0, 350.0, 160.0, 3.0, 12.0, 13.0, "flicker"],
+		[900.0, 350.0, -160.0, 3.0, 12.0, 13.0, "flicker"],
+		[860.0, 560.0, 0.0, 1.0, 0.75, 0.35, "Spotlight"]],
 }
 
 const MIN_SPIRAL_START_DISTANCE := 500.0
@@ -506,6 +534,17 @@ static func _generate_attempt(start_x: float, start_z: float, num_objects: int, 
 									entities.append({"type": "LIGHT_SOURCE", "name": "flicker", "x": world_x, "y": lamp_y, "z": world_z,
 										"rot": 0, "id": entity_id_idx, "state": 0, "color": [torch_r, torch_g, torch_b], "dir": [0.0, -1.0, 0.0]})
 									entity_id_idx += 1
+
+							for rl: Array in ROOM_LIGHTS.get(cand_name, []):
+								var lp := rotate(rl[0], rl[2], ang)
+								var light_x: float = Ox + lp[0]
+								var light_y: float = Oy + rl[1]
+								var light_z: float = Oz + lp[1]
+								entities.append({"type": "lamp_post", "x": light_x, "y": light_y, "z": light_z, "rot": 0, "id": entity_id_idx, "state": 0, "name": ""})
+								entity_id_idx += 1
+								entities.append({"type": "LIGHT_SOURCE", "name": rl[6], "x": light_x, "y": light_y, "z": light_z, "rot": 0,
+									"id": entity_id_idx, "state": 0, "color": [rl[3], rl[4], rl[5]], "dir": [0.0, -1.0, 0.0]})
+								entity_id_idx += 1
 
 							if cand_name != "CORRIDOR02":
 								var light_y := Oy + 170.0

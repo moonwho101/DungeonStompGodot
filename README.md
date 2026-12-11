@@ -58,6 +58,8 @@ On desktop, a melee swing must finish before another starts, and walls block mel
 
 Generator settings are saved as you change them. Enter a seed with the keyboard or VR **Number Pad**; use **Clear** below the seed for random generation. Settings apply to new games and later levels; a custom `bin/level99.map`, if present, overrides normal generation. **Weapon Progression** is off by default.
 
+The main menu shows the current dungeon's seed, including automatically chosen random seeds. Random generation chooses a new seed for each dungeon. Custom, bundled, and older saved maps without recorded seeds show **Unavailable**.
+
 **Repeatable seeds:** [the Python generator](tools/generate_dungeonNewObjects.py) and [the game generator](scripts/generator.gd) produce identical map content for the same seed, room count, starting coordinates, weapon-progression setting and dungeon depth. Seeds are text (including leading zeros and Unicode); numeric `0` is also a valid seed. Empty or omitted seeds remain random. Both generators use a local RNG, shared UTF-16 FNV-1a hashing, mulberry32, and the same shuffle, sampling and rounding rules, including quality-check retries. Python's old seeded output has changed; Godot's non-BMP Unicode seeds also now use the shared hash.
 
 To generate a matching map offline, run `python tools\generate_dungeonNewObjects.py --seed "my-seed" --count 225`. This overwrites `bin/level1.map`; it does not replace `bin/level99.map`.
@@ -209,6 +211,8 @@ godot --xr-mode off --path . -- --no-xr --test-level=long_corridor --autostart -
 | Map | Use |
 |---|---|
 | [long_corridor](tests/levels/long_corridor.map) | One straight ~14,000-unit corridor with an open far end, no monsters or items. Shows how distant geometry, fog, and the sky meet. |
+| [cathedral](tests/levels/cathedral.map) | ROOM14 (built by `python tools/room_cathedral.py`) with a corridor on all three doors and a dozen torches. |
+| [rotunda](tests/levels/rotunda.map) | ROOM08 (built by `python tools/room_rotunda.py`, textures by `python tools/rotunda_textures.py`) with a corridor on all four doors and eight torches. |
 | [slith_lair](tests/levels/slith_lair.map) | Slith model, weapon, and health bar. |
 | [xenoid_lair](tests/levels/xenoid_lair.map) | Xenoid model and health bar. |
 | [chickenman_lair](tests/levels/chickenman_lair.map) | Chickenman model and health bar. |

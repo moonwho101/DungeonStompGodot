@@ -1844,6 +1844,72 @@ Alias  608   xenoid           OPAQUE  WHOLE  monster
 AddTexture  ..\Assets\chickenman.jpg
 Alias  609   chickenman           OPAQUE  WHOLE  monster
 
+AddTexture  ..\Assets\cath_glass.jpg
+Alias  610   cath_glass           OPAQUE  WHOLE  stonemain
+
+AddTexture  ..\Assets\cath_glass_nm.jpg
+Alias  611   cath_glass_nm           OPAQUE  WHOLE  stonemain
+
+AddTexture  ..\Assets\cath_rose.jpg
+Alias  612   cath_rose           OPAQUE  WHOLE  stonemain
+
+AddTexture  ..\Assets\cath_rose_nm.jpg
+Alias  613   cath_rose_nm           OPAQUE  WHOLE  stonemain
+
+AddTexture  ..\Assets\cath_vault.jpg
+Alias  614   cath_vault           OPAQUE  WHOLE  stonemain
+
+AddTexture  ..\Assets\cath_vault_nm.jpg
+Alias  615   cath_vault_nm           OPAQUE  WHOLE  stonemain
+
+AddTexture  ..\Assets\cath_gold.jpg
+Alias  616   cath_gold           OPAQUE  WHOLE  stonemain
+
+AddTexture  ..\Assets\cath_gold_nm.jpg
+Alias  617   cath_gold_nm           OPAQUE  WHOLE  stonemain
+
+AddTexture  ..\Assets\cath_carpet.jpg
+Alias  618   cath_carpet           OPAQUE  WHOLE  stonemain
+
+AddTexture  ..\Assets\cath_carpet_nm.jpg
+Alias  619   cath_carpet_nm           OPAQUE  WHOLE  stonemain
+
+AddTexture  ..\Assets\cath_banner.jpg
+Alias  620   cath_banner           OPAQUE  WHOLE  stonemain
+
+AddTexture  ..\Assets\cath_banner_nm.jpg
+Alias  621   cath_banner_nm           OPAQUE  WHOLE  stonemain
+
+AddTexture  ..\Assets\cath_cloth.jpg
+Alias  622   cath_cloth           OPAQUE  WHOLE  stonemain
+
+AddTexture  ..\Assets\cath_cloth_nm.jpg
+Alias  623   cath_cloth_nm           OPAQUE  WHOLE  stonemain
+
+AddTexture  ..\Assets\rot_sigil.jpg
+Alias  624   rot_sigil           OPAQUE  WHOLE  stonemain
+
+AddTexture  ..\Assets\rot_sigil_nm.jpg
+Alias  625   rot_sigil_nm           OPAQUE  WHOLE  stonemain
+
+AddTexture  ..\Assets\rot_chest.jpg
+Alias  626   rot_chest           OPAQUE  WHOLE  stonemain
+
+AddTexture  ..\Assets\rot_chest_nm.jpg
+Alias  627   rot_chest_nm           OPAQUE  WHOLE  stonemain
+
+AddTexture  ..\Assets\rot_crystal.jpg
+Alias  628   rot_crystal           OPAQUE  WHOLE  stonemain
+
+AddTexture  ..\Assets\rot_crystal_nm.jpg
+Alias  629   rot_crystal_nm           OPAQUE  WHOLE  stonemain
+
+AddTexture  ..\Assets\rot_window.jpg
+Alias  630   rot_window           OPAQUE  WHOLE  stonemain
+
+AddTexture  ..\Assets\rot_window_nm.jpg
+Alias  631   rot_window_nm           OPAQUE  WHOLE  stonemain
+
 END_FILE
 
 ** EVERYTHING BELOW "END_FILE" IS IGNORED **

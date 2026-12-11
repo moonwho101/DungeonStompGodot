@@ -142,14 +142,20 @@ OBJECTS = {
     'ROOM12': [#(-786, -620, 786, 620)
         {'pos': (723, 0), 'out': DIR_E, 'y': 0},
         {'pos': (-723, 0), 'out': DIR_W, 'y': 0}
+    ],
+    # Cruciform Gothic cathedral: west front and both transept doors, built by tools/room_cathedral.py.
+    'ROOM14': [#(-986, -706, 1120, 706)
+        {'pos': (-923, 0), 'out': DIR_W, 'y': 0},
+        {'pos': (500, 643), 'out': DIR_N, 'y': 0},
+        {'pos': (500, -643), 'out': DIR_S, 'y': 0}
     ]
 
 }
 
 # Rooms only placed 20% of the time when picked.
-RARE_ROOMS = ('ROOM02', 'ROOM05', 'ROOM06', 'ROOM07', 'ROOM08', 'ROOM09', 'ROOM10', 'ROOM11', 'ROOM12')
+RARE_ROOMS = ('ROOM02', 'ROOM05', 'ROOM06', 'ROOM07', 'ROOM08', 'ROOM09', 'ROOM10', 'ROOM11', 'ROOM12', 'ROOM14')
 # Big rooms: attach only to corridors, crossings never attach to them, 4-8 torches and 4-6 items.
-LARGE_ROOMS = ('ROOM05', 'ROOM07', 'ROOM08', 'ROOM09', 'ROOM10', 'ROOM11', 'ROOM12')
+LARGE_ROOMS = ('ROOM05', 'ROOM07', 'ROOM08', 'ROOM09', 'ROOM10', 'ROOM11', 'ROOM12', 'ROOM14')
 
 
 BOUNDING_BOXES_FULL = {
@@ -167,7 +173,8 @@ BOUNDING_BOXES_FULL = {
     'ROOM09':       (-438, -438, 438, 438),
     'ROOM10':       (-585, -666, 597, 677),
     'ROOM11':       (-592, -1008, 592, 992),
-    'ROOM12':       (-786, -620, 786, 620)
+    'ROOM12':       (-786, -620, 786, 620),
+    'ROOM14':       (-986, -706, 1120, 706)
 }
 
 
@@ -268,6 +275,11 @@ FLOOR_SLOTS = {
         (0.0, 0.0),          # all on the flat deck (items are placed at the room's base height)
         (240.0, 0.0), (-240.0, 0.0), (420.0, 0.0), (-420.0, 0.0), (320.0, 100.0),
         (-320.0, -100.0), (80.0, -100.0), (-80.0, 100.0), (600.0, 80.0), (-600.0, -80.0)
+    ],
+    'ROOM14': [
+        (-780.0, 0.0), (-580.0, 120.0), (-380.0, -120.0), (-180.0, 120.0), (20.0, -120.0), (180.0, 0.0),
+        (500.0, 0.0), (500.0, 420.0), (500.0, -420.0), (780.0, 0.0), (-420.0, 290.0), (-20.0, -290.0),
+        (620.0, -160.0)
     ]
 }
 
@@ -329,6 +341,27 @@ TORCH_POSITIONS = {
     'ROOM12': [
         (-480, 116, 90), (-480, -116, 270), (-160, 116, 90), (-160, -116, 270),
         (160, 116, 90), (160, -116, 270), (480, 116, 90), (480, -116, 270)
+    ],
+    # Nave face of every pier, aisle walls between the lancets, west front, transept side walls, apse.
+    'ROOM14': [
+        (80, 170, 90), (80, -170, 270), (80, 340, 90), (80, -340, 270),
+        (-120, 170, 90), (-120, -170, 270), (-120, 340, 90), (-120, -340, 270),
+        (-320, 170, 90), (-320, -170, 270), (-320, 340, 90), (-320, -340, 270),
+        (-520, 170, 90), (-520, -170, 270), (-520, 340, 90), (-520, -340, 270),
+        (-720, 170, 90), (-720, -170, 270), (-720, 340, 90), (-720, -340, 270),
+        (-900, 290, 180), (-900, -290, 180), (300, 600, 180), (700, 600, 0), (300, -600, 180), (700, -600, 0),
+        (1063, 109, 34), (1063, -109, 326)
+    ]
+}
+
+# Lights always placed with a room (no random draws): (local x, y above the floor, local z, r, g, b, type).
+ROOM_LIGHTS = {
+    # Glows in the altar crystal and obelisk crystals, a spotlight onto the altar (tools/room_cathedral.py).
+    'ROOM14': [
+        (900.0, 260.0, 0.0, 11.0, 4.0, 14.0, 'flicker'),
+        (900.0, 350.0, 160.0, 3.0, 12.0, 13.0, 'flicker'),
+        (900.0, 350.0, -160.0, 3.0, 12.0, 13.0, 'flicker'),
+        (860.0, 560.0, 0.0, 1.0, 0.75, 0.35, 'Spotlight')
     ]
 }
 
@@ -697,6 +730,15 @@ def _generate_attempt(start_x, start_z, num_objects_to_place, strict=True,
                                     entity_id_idx += 1
                                 
                                 print(f"  -> Added {len(torch_positions)} wall torches with lights to {cand_name}")
+
+                            for lx, ly, lz, lr, lg, lb, ltype in ROOM_LIGHTS.get(cand_name, ()):
+                                rx, rz = rotate(lx, lz, ang)
+                                light = {'x': Ox + rx, 'y': Oy + ly, 'z': Oz + rz, 'rot': 0, 'state': 0}
+                                entities.append({**light, 'type': 'lamp_post', 'id': entity_id_idx, 'name': ''})
+                                entity_id_idx += 1
+                                entities.append({**light, 'type': 'LIGHT_SOURCE', 'name': ltype, 'id': entity_id_idx,
+                                                 'color': (lr, lg, lb), 'dir': (0.0, -1.0, 0.0)})
+                                entity_id_idx += 1
 
                             if cand_name != 'CORRIDOR02':
                                 # --- Point light at center of each object (110 units above) ---
