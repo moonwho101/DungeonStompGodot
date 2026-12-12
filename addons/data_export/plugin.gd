@@ -43,7 +43,7 @@ class QuestManifestPlugin extends EditorExportPlugin:
 		if not _is_openxr():
 			return ""
 		return """
-            <meta-data android:name="com.oculus.vr.focusaware" android:value="true" />
+			<meta-data android:name="com.oculus.vr.focusaware" android:value="true" />
             <intent-filter>
 				<action android:name="android.intent.action.MAIN" />
 				<category android:name="android.intent.category.DEFAULT" />
