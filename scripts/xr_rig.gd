@@ -87,6 +87,8 @@ var _hand_speed := 0.0
 var _has_prev_tip := false
 var _pointer_pressed := false
 var _hit_this_swing: Array = []
+var has_input_focus := true
+var _was_focused := false
 
 
 # Returns a ready rig, or null when no OpenXR runtime/headset is available.
@@ -123,6 +125,9 @@ func _ready() -> void:
 			xr.render_target_size_multiplier = RENDER_SCALE
 			xr.session_begun.connect(_apply_refresh_rate.bind(xr))
 			_apply_refresh_rate(xr)
+			# VISIBLE follows FOCUSED when a system overlay (Universal Menu, notifications) takes input focus.
+			xr.session_visible.connect(_set_input_focus.bind(false))
+			xr.session_focussed.connect(_set_input_focus.bind(true))
 
 	origin = XROrigin3D.new()
 	origin.name = "XROrigin"
@@ -170,6 +175,25 @@ func _apply_refresh_rate(xr) -> void:
 		var size: Vector2 = xr.get_render_target_size()
 		print("OpenXR: %.0f Hz, render scale %.2f, %dx%d per eye" % [xr.display_refresh_rate,
 			xr.render_target_size_multiplier, size.x, size.y])
+
+
+# Focus awareness (Meta VRC.Quest.Input.4): while another app or the Universal Menu has input focus, keep
+# rendering but hide the hands, weapon and pointer, ignore controller input and pause the game.
+func _set_input_focus(focused: bool) -> void:
+	if focused == has_input_focus and (focused or _was_focused):
+		return
+	has_input_focus = focused
+	for c: XRController3D in [left_hand, right_grip, right_aim]:
+		c.visible = focused
+	if focused:
+		_was_focused = true
+		return
+	_release_pointer()
+	_has_prev_tip = false
+	swing_state = new_swing_state()
+	# The session also passes through VISIBLE on its way to FOCUSED at startup; only pause after real focus loss.
+	if _was_focused:
+		game.on_xr_focus_lost()
 
 
 func _controller(node_name: String, tracker: StringName, pose: StringName) -> XRController3D:
@@ -524,6 +548,8 @@ static func _stick(v: Vector2) -> Vector2:
 # Reads the controllers into the same dictionary shape GamepadInput.poll returns. Also drives the UI pointer
 # and the menu button, including while paused.
 func poll(delta: float, paused: bool) -> Dictionary:
+	if not has_input_focus:
+		return {}
 	var trigger_down := right_aim.get_float("trigger") > 0.6
 	var trigger_just: bool = trigger_down and not _prev_buttons.get("trigger", false)
 	_prev_buttons["trigger"] = trigger_down
@@ -589,7 +615,7 @@ static func merge_input(a: Dictionary, b: Dictionary) -> Dictionary:
 
 
 func haptic(duration_ms: float, strength: float) -> void:
-	if right_grip == null:
+	if right_grip == null or not has_input_focus:
 		return
 	right_grip.trigger_haptic_pulse("haptic", 0.0, clampf(strength, 0.0, 1.0), clampf(duration_ms, 10.0, 2000.0) / 1000.0, 0.0)
 
@@ -653,7 +679,7 @@ func sync_body(delta: float, playing: bool) -> void:
 	cam.basis = head.global_basis.orthonormalized()
 	_written_yaw = cam.rotation.y
 	_place_ui_panel(delta)
-	if weapon_anchor.get_child_count() > 0:
+	if weapon_anchor.get_child_count() > 0 and has_input_focus:
 		_update_swing(delta, playing and not game.player_dead and game.is_melee_weapon())
 	else:
 		_has_prev_tip = false

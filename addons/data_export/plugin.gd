@@ -21,6 +21,7 @@ func _exit_tree() -> void:
 
 # Without com.oculus.supportedDevices, Horizon OS runs the APK in legacy compatibility mode, where
 # xrEnumerateDisplayRefreshRatesFB offers only 72 Hz and the runtime drops back to it right after startup.
+# com.oculus.vr.focusaware=true is required by the store (VRC.Quest.Input.4); XRRig handles the focus changes.
 class QuestManifestPlugin extends EditorExportPlugin:
 	const SUPPORTED_DEVICES := "quest2|quest3|quest3s|questpro"
 
@@ -42,6 +43,7 @@ class QuestManifestPlugin extends EditorExportPlugin:
 		if not _is_openxr():
 			return ""
 		return """
+            <meta-data android:name="com.oculus.vr.focusaware" android:value="true" />
             <intent-filter>
 				<action android:name="android.intent.action.MAIN" />
 				<category android:name="android.intent.category.DEFAULT" />
