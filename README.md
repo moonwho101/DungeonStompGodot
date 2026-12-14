@@ -126,7 +126,7 @@ Launch **Dungeon Stomp** from **Unknown Sources**. After installation, it needs 
 <summary><strong>🔧 Under the hood: the Quest build</strong></summary>
 
 - **Package:** A Gradle-built `arm64-v8a` APK with XR mode enabled.
-- **Rendering:** Godot's Mobile renderer (Vulkan). The [OpenXR rig](scripts/xr_rig.gd) requests **90 Hz** when available, renders at **1.25×** the runtime's recommended per-eye resolution, and enables dynamic foveation.
+- **Rendering:** Godot's Mobile renderer (Vulkan). The [OpenXR rig](scripts/xr_rig.gd) requests **72 Hz** when available, renders at **1.25×** the runtime's recommended per-eye resolution, and enables dynamic foveation.
 - **Tracking:** One tracked meter maps to 60 dungeon units. Swing speed is measured relative to your head, so walking forward with a still sword doesn't count as a swing. Each swing can hit a given monster only once.
 - **Data:** The [data export plugin](addons/data_export/plugin.gd) packs `Assets/`, `bin/`, `Sounds/`, and `Midi/` into the APK, so there's nothing extra to copy to the headset.
 
@@ -197,6 +197,57 @@ godot --headless --xr-mode off --path . -s res://tests/test_runner.gd
 
 Run the Python generator tests with `python -m unittest discover -s tests -p test_generator.py`.
 For byte-for-byte Python/Godot parity checks, put `godot` on `PATH` or set `$env:GODOT_BIN` to the Godot console executable before running that command. Without it, only the cross-language comparison is skipped. Tests write generated maps into temporary directories, not the bundled level.
+
+### Quest performance comparisons
+
+Use **OVR Metrics Tool on the headset**, not desktop or simulated-XR FPS. The current
+[Meta performance requirement](https://developers.meta.com/horizon/resources/vrc-quest-performance-1/)
+requires sustained rendering at least 60 FPS and an interactive refresh rate of at least 72 Hz.
+Our target is native 72 FPS (13.89 ms per frame) with headroom, not a 60 FPS average.
+
+The opt-in `--perf-test` launch flag defaults to the cathedral fixture, ignores saved
+runs/options, and blocks writes to game storage for that session. Without it, all release
+settings and save behavior are unchanged. Add `--autostart` to enter the fixture immediately.
+Use `--test-level=rotunda`, `--test-level=long_corridor`, or an existing monster-lair fixture
+for additional routes. Existing `--pos=x,y,z` / `--rot=yaw,pitch` flags allow fixed starting views.
+
+Compare one change at a time against the same `--perf-test` baseline:
+
+| Additional flag | Isolated comparison |
+|---|---|
+| `--perf-disable=lamp-lights` | Hide pooled lamp omni/spot lights; retain lamp glows and directional/ambient lighting |
+| `--perf-disable=dynamic-lights` | Hide pooled spell/teleporter/explosion lights without changing pool ownership or gameplay |
+| `--perf-disable=glare` | Submit no lamp halo/core instances; retain actual lights and other effects |
+| `--perf-disable=normal-maps` | Disable normal-map shading for this session |
+| `--perf-scale=1.1` or `--perf-scale=1.0` | Compare native OpenXR eye-buffer resolution against the unchanged 1.25 baseline |
+
+Light/glare comparisons retain CPU simulation and uploads so they primarily isolate rendering
+cost. Scale overrides apply to native OpenXR, not desktop, simulated XR, or WebXR.
+Overrides without `--perf-test`, unknown performance flags, invalid values and duplicate
+performance flags fail startup explicitly. Nothing here changes the release defaults.
+
+For example, launch locally with
+`godot --xr-mode off --path . -- --no-xr --perf-test --autostart --perf-disable=lamp-lights`
+to inspect the comparison visually; this is **not** a device performance test.
+For Android, export a separately named diagnostic APK using the `dungeonstomp` preset.
+In Godot's export options, set **Command Line > Extra Args** (`command_line/extra_args`) to
+`--perf-test --autostart --test-level=cathedral` for the baseline, then export separate variants
+with one comparison flag appended. Restore Extra Args afterwards; do not ship a diagnostic
+configuration to the store. Startup logs identify the fixture/settings; OpenXR logs the
+negotiated Hz and eye-buffer size.
+
+Keep the map, starting view, route and workload identical. Capture application FPS (not
+compositor FPS), actual refresh rate, CPU/GPU timings, dropped/stale frames and thermal
+behavior using OVR Metrics. CPU and GPU timings overlap; don't sum them. Review p95/p99 and
+the FPS graph, with dense lighting, combat/spells, HUD, pause/resume and warmed hardware.
+Diagnostic fixtures intentionally skip saves; separately exercise autosaves in a normal
+run using a backed-up save. Full validation follows Meta's content-length-or-45-minute
+procedure on **both Quest 3 and Quest 3S**, distinguishing loading/fades/system overlays.
+An average or a desktop benchmark does not establish a store pass.
+
+After a recorded session, `python tools/quest_perf_capture.py` pulls the newest OVR Metrics
+CSV over ADB into `tests/performance/` and writes a Markdown summary compared with the
+previous capture (`--list`, `--capture <YYYYMMDD_HHMMSS>`, `--csv <file>`; see `--help`).
 
 ### Test levels
 

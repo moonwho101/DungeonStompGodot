@@ -39,6 +39,7 @@ func _run_tests() -> void:
 	await _monster_personality_tests()
 	_monster_fixture_cleanup_tests()
 	_effect_pool_tests()
+	_performance_comparison_tests()
 	_minimap_index_tests()
 	await _xr_swing_tests()
 	await _webxr_ui_transition_test()
@@ -54,6 +55,74 @@ func _run_tests() -> void:
 	print("=== %d passed, %d failed ===" % [_passes, _failures])
 	print("FAILED: %d" % _failures if _failures > 0 else "ALL TESTS PASSED")
 	quit(1 if _failures > 0 else 0)
+
+
+func _performance_comparison_tests() -> void:
+	print("\n--- Performance comparisons ---")
+	for args in [
+		["--perf-disable=glare"], ["--perf-scale=1.0"],
+		["--perf-test", "--perf-disable=all"], ["--perf-test", "--perf-scale=nan"],
+		["--perf-test", "--perf-scale=0"], ["--perf-test", "--perf-scale=1.2"],
+		["--perf-test", "--perf-unknown"], ["--perf-test", "--perf-scale=1.0", "--perf-scale=1.1"],
+		["--perf-test", "--perf-disable=glare", "--perf-disable=lamp-lights"],
+	]:
+		check(Game.parse_performance_options(PackedStringArray(args)).error != "",
+			"rejects invalid diagnostic arguments: %s" % str(args))
+	var options := Game.parse_performance_options(PackedStringArray(["--autostart", "--perf-scale=1.1", "--perf-test"]))
+	check(options.error == "" and options.enabled and is_equal_approx(options.render_scale, 1.1),
+		"performance opt-in is order-independent and accepts a supported render scale")
+
+	for disabled in ["", "lamp-lights", "dynamic-lights", "glare"]:
+		var fx := Effects.new()
+		fx.render_lamp_lights = disabled != "lamp-lights"
+		fx.render_dynamic_lights = disabled != "dynamic-lights"
+		fx.render_lamp_glares = disabled != "glare"
+		root.add_child(fx)
+		var src := Parsers.LightSource.new()
+		src.pos = Vector3(0, 160, 0)
+		src.color = Vector3(14, 7, 0)
+		fx.register_lamp(src)
+		fx.update_lighting(0.0, 0.1, Vector3.ZERO)
+		var lamp: Effects.Lamp = fx.lamps[0]
+		check(lamp.slot != null and lamp.slot.light.visible == (disabled != "lamp-lights")
+			and lamp.slot.light.light_energy > 0.0,
+			"%s: lamp render comparison retains selection/flicker/fade simulation" % disabled)
+		check((fx._halo_mm.visible_instance_count > 0) == (disabled != "glare")
+			and fx._core_mm.visible_instance_count == fx._halo_mm.visible_instance_count,
+			"%s: glare submission is independent of lamp lighting" % disabled)
+		var slot := fx.acquire_dynamic_light(0xff6600, 1000, 200)
+		check(slot != null and slot.busy and slot.light.visible == (disabled != "dynamic-lights"),
+			"%s: dynamic comparison retains pool acquisition" % disabled)
+		fx.set_dynamic_intensity(slot, 500)
+		fx.release_dynamic_light(slot)
+		check(not slot.busy and not slot.light.visible and slot.light.light_energy == 0.0,
+			"%s: dynamic pool updates and release still work" % disabled)
+		fx.clear_lamps()
+		fx.free()
+
+	var game := Game.new()
+	game.performance_options = Game.parse_performance_options(PackedStringArray(["--perf-test", "--perf-disable=normal-maps"]))
+	game.ui = GameUI.new()
+	root.add_child(game.ui)
+	game.set_normal_maps_enabled(true)
+	check(not game.normal_maps_enabled, "normal-map comparison survives attempts to re-enable the option")
+	var key := "quest_perf_test_%d" % Time.get_ticks_usec()
+	var path := Game._storage_path(key)
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	check(file != null, "create a temporary diagnostic storage isolation sentinel")
+	if file != null:
+		file.store_string("123")
+		file.close()
+		game.storage_set(key, 456)
+		check(game.storage_get(key) == null and FileAccess.get_file_as_string(path) == "123",
+			"diagnostics neither read existing storage nor overwrite it")
+		check(DirAccess.remove_absolute(path) == OK, "remove diagnostic storage isolation sentinel")
+	game.world_ready = true
+	game.save_current_run(true)
+	check(game._save_task == -1, "diagnostics never launch a background run save")
+	game.ui.free()
+	game.free()
+	Materials.set_normal_maps_enabled(true)
 
 
 func _sky_option_test() -> void:

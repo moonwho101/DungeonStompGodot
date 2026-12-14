@@ -160,6 +160,10 @@ var lamps: Array = []
 var flicker_slots: Array = []
 var spot_slots: Array = []
 var dynamic_slots: Array = []
+# Launch-only A/B controls: keep simulation and pool ownership intact while isolating rendering cost.
+var render_lamp_lights := true
+var render_dynamic_lights := true
+var render_lamp_glares := true
 var _light_refresh_timer := LIGHT_REFRESH_INTERVAL
 var _near_lamps: Array = []
 var _near_center := Vector3.INF
@@ -403,7 +407,7 @@ func _refresh_light_slots(type: String, slots: Array) -> void:
 				s.releasing = false
 				lamp.slot = s
 				s.light.light_color = lamp.color
-				s.light.visible = true
+				s.light.visible = render_lamp_lights
 				if lamp.type == "spotlight":
 					s.light.position = lamp.pos
 					var target := lamp.pos + lamp.dir * 100.0
@@ -461,8 +465,8 @@ func update_lighting(t: float, delta: float, player_pos: Vector3) -> void:
 	if drawn > 0:
 		RenderingServer.multimesh_set_buffer(_halo_mm.get_rid(), _halo_buf)
 		RenderingServer.multimesh_set_buffer(_core_mm.get_rid(), _core_buf)
-	_halo_mm.visible_instance_count = drawn
-	_core_mm.visible_instance_count = drawn
+	_halo_mm.visible_instance_count = drawn if render_lamp_glares else 0
+	_core_mm.visible_instance_count = drawn if render_lamp_glares else 0
 
 	_light_refresh_timer += delta
 	if _light_refresh_timer >= LIGHT_REFRESH_INTERVAL:
@@ -503,7 +507,7 @@ func acquire_dynamic_light(color_hex: int, intensity: float, distance: float) ->
 		s.light.light_color = hex_color(color_hex)
 		s.light.light_energy = intensity / PI
 		(s.light as OmniLight3D).omni_range = distance
-		s.light.visible = true
+		s.light.visible = render_dynamic_lights
 		return s
 	return null
 

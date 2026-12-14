@@ -55,6 +55,7 @@ const STAT_BAR_ANGLES := Vector2(0.0, -30.0) # top edge (centre) of the stat bar
 var game # Game (untyped to avoid a class cycle)
 var simulated := false # --xr-simulate: build the rig without a runtime, using fixed head/hand poses
 var webxr := false # created for a browser WebXR session (see Game._webxr_started) rather than OpenXR
+var render_scale := RENDER_SCALE
 var origin: XROrigin3D
 var head: XRCamera3D
 var left_hand: XRController3D
@@ -122,7 +123,7 @@ func _ready() -> void:
 		# Untyped: the OpenXRInterface class doesn't exist in web export templates, so naming it breaks parsing there.
 		var xr = XRServer.find_interface("OpenXR")
 		if xr != null:
-			xr.render_target_size_multiplier = RENDER_SCALE
+			xr.render_target_size_multiplier = render_scale
 			xr.session_begun.connect(_apply_refresh_rate.bind(xr))
 			_apply_refresh_rate(xr)
 			# VISIBLE follows FOCUSED when a system overlay (Universal Menu, notifications) takes input focus.
