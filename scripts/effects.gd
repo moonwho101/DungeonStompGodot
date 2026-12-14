@@ -270,7 +270,6 @@ func _init_lamp_glares() -> void:
 	_halo_buf.fill(0.0)
 	_core_buf.resize(MAX_VISIBLE_LAMPS * 16)
 	_core_buf.fill(0.0)
-	var sh := _billboard_shader(LAMP_GLARE_SHADER.replace("#GLARE_ALPHA#", GLARE_ALPHA))
 	for kind in 2:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -281,8 +280,7 @@ func _init_lamp_glares() -> void:
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		var mat := ShaderMaterial.new()
-		mat.shader = sh
-		mat.set_shader_parameter("kind", kind)
+		mat.shader = _billboard_shader(LAMP_GLARE_SHADER.replace("#GLARE_ALPHA#", _glare_alpha_for_kind(kind)))
 		mat.render_priority = 10 + kind
 		mmi.material_override = mat
 		mmi.custom_aabb = AABB(Vector3(-1e6, -1e6, -1e6), Vector3(2e6, 2e6, 2e6))
@@ -304,13 +302,16 @@ func _billboard_shader(code: String, extra: String = "") -> Shader:
 	return sh
 
 
+static func _glare_alpha_for_kind(kind: int) -> String:
+	return GLARE_ALPHA.replace("uniform int kind = 0;", "const int kind = %d;" % kind)
+
+
 func glare_material(kind: int, fog: bool, priority: int = 0) -> ShaderMaterial:
 	var key := "%d|%s|%d" % [kind, fog, priority]
 	if _glare_materials.has(key):
 		return _glare_materials[key]
 	var mat := ShaderMaterial.new()
-	mat.shader = _billboard_shader(GLARE_SHADER.replace("#FOG#", "" if fog else ", fog_disabled").replace("#GLARE_ALPHA#", GLARE_ALPHA))
-	mat.set_shader_parameter("kind", kind)
+	mat.shader = _billboard_shader(GLARE_SHADER.replace("#FOG#", "" if fog else ", fog_disabled").replace("#GLARE_ALPHA#", _glare_alpha_for_kind(kind)))
 	mat.render_priority = priority
 	_glare_materials[key] = mat
 	return mat
