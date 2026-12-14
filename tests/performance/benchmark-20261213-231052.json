@@ -1,0 +1,133 @@
+{
+  "level": "cathedral",
+  "warmup_s": 35,
+  "seconds": 80,
+  "results": [
+    {
+      "variant": "base",
+      "samples": 31,
+      "fps_mean": 72.55,
+      "fps_min": 72,
+      "below_60": 0,
+      "below_refresh": 0,
+      "gpu_ms_mean": 9.82,
+      "gpu_ms_p95": 9.86,
+      "gpu_ms_max": 9.87,
+      "gpu_util_mean": 0.81,
+      "gpu_levels": [
+        4
+      ],
+      "refresh": [
+        72
+      ]
+    },
+    {
+      "variant": "scale-1.0",
+      "samples": 31,
+      "fps_mean": 72.52,
+      "fps_min": 72,
+      "below_60": 0,
+      "below_refresh": 0,
+      "gpu_ms_mean": 9.83,
+      "gpu_ms_p95": 9.9,
+      "gpu_ms_max": 9.93,
+      "gpu_util_mean": 0.81,
+      "gpu_levels": [
+        4
+      ],
+      "refresh": [
+        72
+      ]
+    },
+    {
+      "variant": "scale-1.1",
+      "samples": 31,
+      "fps_mean": 72.61,
+      "fps_min": 72,
+      "below_60": 0,
+      "below_refresh": 0,
+      "gpu_ms_mean": 9.82,
+      "gpu_ms_p95": 9.86,
+      "gpu_ms_max": 9.88,
+      "gpu_util_mean": 0.81,
+      "gpu_levels": [
+        4
+      ],
+      "refresh": [
+        72
+      ]
+    },
+    {
+      "variant": "msaa-2",
+      "samples": 31,
+      "fps_mean": 72.71,
+      "fps_min": 72,
+      "below_60": 0,
+      "below_refresh": 0,
+      "gpu_ms_mean": 9.8,
+      "gpu_ms_p95": 9.82,
+      "gpu_ms_max": 9.86,
+      "gpu_util_mean": 0.81,
+      "gpu_levels": [
+        4
+      ],
+      "refresh": [
+        72
+      ]
+    },
+    {
+      "variant": "no-lamp-lights",
+      "samples": 30,
+      "fps_mean": 72.73,
+      "fps_min": 72,
+      "below_60": 0,
+      "below_refresh": 0,
+      "gpu_ms_mean": 9.82,
+      "gpu_ms_p95": 9.87,
+      "gpu_ms_max": 9.87,
+      "gpu_util_mean": 0.81,
+      "gpu_levels": [
+        4
+      ],
+      "refresh": [
+        72
+      ]
+    },
+    {
+      "variant": "no-glare",
+      "samples": 31,
+      "fps_mean": 72.55,
+      "fps_min": 72,
+      "below_60": 0,
+      "below_refresh": 0,
+      "gpu_ms_mean": 9.8,
+      "gpu_ms_p95": 9.86,
+      "gpu_ms_max": 9.87,
+      "gpu_util_mean": 0.81,
+      "gpu_levels": [
+        4
+      ],
+      "refresh": [
+        72
+      ]
+    },
+    {
+      "variant": "no-normal-maps",
+      "samples": 31,
+      "fps_mean": 72.68,
+      "fps_min": 72,
+      "below_60": 0,
+      "below_refresh": 0,
+      "gpu_ms_mean": 9.83,
+      "gpu_ms_p95": 9.86,
+      "gpu_ms_max": 9.87,
+      "gpu_util_mean": 0.81,
+      "gpu_levels": [
+        4
+      ],
+      "refresh": [
+        72
+      ]
+    }
+  ]
+}
