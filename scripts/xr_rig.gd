@@ -56,6 +56,7 @@ var game # Game (untyped to avoid a class cycle)
 var simulated := false # --xr-simulate: build the rig without a runtime, using fixed head/hand poses
 var webxr := false # created for a browser WebXR session (see Game._webxr_started) rather than OpenXR
 var render_scale := RENDER_SCALE
+var refresh_rate := REFRESH_RATE
 var origin: XROrigin3D
 var head: XRCamera3D
 var left_hand: XRController3D
@@ -164,12 +165,20 @@ func _ready() -> void:
 		left_hand.position = Vector3(-18, CollisionWorld.EYE_HEIGHT - 35, -30)
 
 
-# Picks REFRESH_RATE, or the fastest offered rate below it. The list is empty until the session has begun.
+# Picks the requested rate or the fastest offered rate below it.
 func _apply_refresh_rate(xr) -> void:
+	var rates: Array = xr.get_available_display_refresh_rates()
+	if rates.is_empty():
+		return
 	var best := 0.0
-	for r: float in xr.get_available_display_refresh_rates():
-		if r <= REFRESH_RATE + 0.5 and r > best:
+	for r: float in rates:
+		if r <= refresh_rate + 0.5 and r > best:
 			best = r
+	if best == 0.0:
+		push_warning("OpenXR: no supported refresh rate at or below %.0f Hz; keeping runtime rate" % refresh_rate)
+		return
+	if not is_equal_approx(best, refresh_rate):
+		push_warning("OpenXR: %.0f Hz unavailable; requesting %.0f Hz" % [refresh_rate, best])
 	if best > 0.0 and not is_equal_approx(xr.display_refresh_rate, best):
 		xr.display_refresh_rate = best
 	if best > 0.0:

@@ -5,6 +5,16 @@ var _failures := 0
 var _passes := 0
 
 
+class FakeRefreshXR:
+	var rates: Array = []
+	var display_refresh_rate := 72.0
+	var render_target_size_multiplier := 0.85
+	func get_available_display_refresh_rates() -> Array:
+		return rates
+	func get_render_target_size() -> Vector2:
+		return Vector2(100, 100)
+
+
 func check(cond: bool, msg: String) -> void:
 	if cond:
 		_passes += 1
@@ -135,25 +145,64 @@ func _xr_graphics_option_tests() -> void:
 		and Game.default_xr_resolution("unknown") == 0.85,
 		"headset defaults use the expected conservative fallback")
 	var game := Game.new()
-	game.load_xr_graphics_options({"xrResolutionAuto": false, "xrResolutionScale": 1.15, "xrMsaa": 1})
-	check(not game.xr_resolution_auto and is_equal_approx(game.selected_xr_resolution(), 1.15)
-		and game.xr_msaa == Viewport.MSAA_2X, "saved manual resolution and MSAA are restored")
-	game.load_xr_graphics_options({"xrResolutionAuto": true})
-	check(game.xr_resolution_auto and is_equal_approx(game.selected_xr_resolution(), Game.default_xr_resolution(OS.get_model_name()))
-		and is_equal_approx(game.xr_resolution_scale, 1.15), "auto preserves the manual setting for later")
-	game.load_xr_graphics_options({"xrResolutionScale": 3.0, "xrMsaa": 9})
-	check(is_equal_approx(game.xr_resolution_scale, 1.15) and game.xr_msaa == Viewport.MSAA_2X,
+	game.load_xr_graphics_options({"xrResolutionAuto": false, "xrResolutionScale": 1.15, "xrMsaa": 2, "xrRefreshRate": 80})
+	check(not game.xr_graphics_auto and is_equal_approx(game.selected_xr_resolution(), 1.15)
+		and game.selected_xr_msaa() == Viewport.MSAA_4X and game.selected_xr_refresh_rate() == 80,
+		"manual resolution, MSAA and refresh rate are restored")
+	game.load_xr_graphics_options({"xrGraphicsAuto": true, "xrResolutionAuto": false})
+	check(game.xr_graphics_auto and is_equal_approx(game.selected_xr_resolution(), Game.default_xr_resolution(OS.get_model_name()))
+		and game.selected_xr_msaa() == Game.default_xr_msaa(OS.get_model_name())
+		and game.selected_xr_refresh_rate() == Game.default_xr_refresh_rate(OS.get_model_name())
+		and is_equal_approx(game.xr_resolution_scale, 1.15) and game.xr_msaa == Viewport.MSAA_4X and game.xr_refresh_rate == 80,
+		"auto selects all defaults while preserving manual settings")
+	for model in ["Quest 2", "Quest Pro", "unknown"]:
+		check(Game.default_xr_msaa(model) == Viewport.MSAA_2X, "%s defaults to 2x MSAA" % model)
+	for model in ["Quest 3", "Quest 3S", "Meta Quest 3", "Meta Quest 3S"]:
+		check(Game.default_xr_resolution(model) == 1.0 and Game.default_xr_msaa(model) == Viewport.MSAA_4X
+			and Game.default_xr_refresh_rate(model) == 90, "%s defaults to 1.0x, 4x MSAA and 90 Hz" % model)
+	check(Game.default_xr_refresh_rate("Quest 2") == 72 and Game.default_xr_refresh_rate("Quest Pro") == 72
+		and Game.default_xr_refresh_rate("Meta Quest 3") == 90 and Game.default_xr_refresh_rate("Quest 3S") == 90
+		and Game.default_xr_refresh_rate("unknown") == 72, "headset refresh defaults and unknown fallback")
+	var rig := XRRig.new()
+	var xr := FakeRefreshXR.new()
+	rig.refresh_rate = 96.0
+	xr.rates = [72.0, 90.0, 120.0]
+	rig._apply_refresh_rate(xr)
+	check(xr.display_refresh_rate == 90.0, "unsupported refresh selects highest supported rate below requested")
+	rig.refresh_rate = 72.0
+	xr.rates = [80.0, 90.0]
+	rig._apply_refresh_rate(xr)
+	check(xr.display_refresh_rate == 90.0, "no lower rate keeps runtime refresh")
+	rig.free()
+	game.load_xr_graphics_options({"xrResolutionScale": 3.0, "xrMsaa": 9, "xrRefreshRate": 73})
+	check(is_equal_approx(game.xr_resolution_scale, 1.15) and game.xr_msaa == Viewport.MSAA_4X and game.xr_refresh_rate == 80,
 		"invalid saved graphics values are rejected")
 	game.audio = AudioManager.new()
 	game.gamepad = GamepadInput.new()
 	game.ui = GameUI.new()
 	game.ui.game = game
 	root.add_child(game.ui)
+	game.performance_options.enabled = true
+	game.ui.sync_options()
+	check(not game.ui._xr_scale.editable and not game.ui._xr_msaa.editable and not game.ui._xr_refresh.editable
+		and int(game.ui._xr_msaa.value) == Game.default_xr_msaa(OS.get_model_name())
+		and Game.XR_REFRESH_RATES[int(game.ui._xr_refresh.value)] == Game.default_xr_refresh_rate(OS.get_model_name()),
+		"auto displays and locks all defaults")
+	game.ui._xr_auto.button_pressed = false
+	check(game.ui._xr_scale.editable and game.ui._xr_msaa.editable and game.ui._xr_refresh.editable
+		and is_equal_approx(game.ui._xr_scale.value, 1.15) and int(game.ui._xr_msaa.value) == Viewport.MSAA_4X
+		and Game.XR_REFRESH_RATES[int(game.ui._xr_refresh.value)] == 80,
+		"switching to manual restores and unlocks all settings")
+	game.ui._xr_refresh.value = Game.XR_REFRESH_RATES.find(96)
+	check(game.xr_refresh_rate == 96, "manual refresh slider updates saved setting")
+	game.ui._xr_auto.button_pressed = true
 	var saved := game.saved_game_options()
 	var restored := Game.new()
 	restored.load_xr_graphics_options(saved)
-	check(restored.xr_resolution_auto and is_equal_approx(restored.xr_resolution_scale, 1.15)
-		and restored.xr_msaa == Viewport.MSAA_2X, "graphics settings survive an options serialization round trip")
+	check(restored.xr_graphics_auto and is_equal_approx(restored.xr_resolution_scale, 1.15)
+		and restored.xr_msaa == Viewport.MSAA_4X and restored.selected_xr_msaa() == Game.default_xr_msaa(OS.get_model_name())
+		and restored.xr_refresh_rate == 96,
+		"auto and retained manual settings survive an options serialization round trip")
 	restored.free()
 	game.ui.free()
 	game.audio.free()

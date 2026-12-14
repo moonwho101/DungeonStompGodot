@@ -168,27 +168,49 @@ var _debug_menu := "" # --menu=<view>: open this menu view once loaded (screensh
 # never writing the saved run, so visual checks are repeatable and leave the player's save alone.
 var _test_level_path := ""
 var performance_options := parse_performance_options(PackedStringArray())
-var xr_resolution_auto := true
+var xr_graphics_auto := true
 var xr_resolution_scale := 0.85
 var xr_msaa := Viewport.MSAA_4X
+var xr_refresh_rate := 90
+const XR_REFRESH_RATES := [72, 80, 90, 96, 100, 120]
+
+
+static func _is_quest_3(model: String) -> bool:
+	return model.to_lower().strip_edges() in ["quest 3", "quest 3s", "meta quest 3", "meta quest 3s"]
 
 
 static func default_xr_resolution(model: String) -> float:
-	var name := model.to_lower().strip_edges()
-	if name == "quest 3" or name == "quest 3s" or name == "meta quest 3" or name == "meta quest 3s":
-		return 1.0
-	return 0.85
+	return 1.0 if _is_quest_3(model) else 0.85
 
 
 func selected_xr_resolution() -> float:
-	return default_xr_resolution(OS.get_model_name()) if xr_resolution_auto else xr_resolution_scale
+	return default_xr_resolution(OS.get_model_name()) if xr_graphics_auto else xr_resolution_scale
+
+
+static func default_xr_msaa(model: String) -> int:
+	return Viewport.MSAA_4X if _is_quest_3(model) else Viewport.MSAA_2X
+
+
+func selected_xr_msaa() -> int:
+	return default_xr_msaa(OS.get_model_name()) if xr_graphics_auto else xr_msaa
+
+
+static func default_xr_refresh_rate(model: String) -> int:
+	if _is_quest_3(model):
+		return 90
+	return 72
+
+
+func selected_xr_refresh_rate() -> int:
+	return default_xr_refresh_rate(OS.get_model_name()) if xr_graphics_auto else xr_refresh_rate
 
 
 func load_xr_graphics_options(saved: Variant) -> void:
 	if not saved is Dictionary:
 		return
-	if saved.get("xrResolutionAuto") is bool:
-		xr_resolution_auto = saved.xrResolutionAuto
+	var auto = saved.get("xrGraphicsAuto", saved.get("xrResolutionAuto"))
+	if auto is bool:
+		xr_graphics_auto = auto
 	var scale = saved.get("xrResolutionScale")
 	if (scale is float or scale is int) and is_finite(float(scale)) and float(scale) >= 0.7 and float(scale) <= 1.25:
 		xr_resolution_scale = float(scale)
@@ -199,6 +221,11 @@ func load_xr_graphics_options(saved: Variant) -> void:
 		xr_msaa = int(msaa)
 	elif msaa != null:
 		push_warning("Ignoring invalid saved XR MSAA setting")
+	var rate = saved.get("xrRefreshRate")
+	if (rate is float or rate is int) and is_finite(float(rate)) and float(rate) == float(int(rate)) and int(rate) in XR_REFRESH_RATES:
+		xr_refresh_rate = int(rate)
+	elif rate != null:
+		push_warning("Ignoring invalid saved XR refresh rate")
 
 
 func _ready() -> void:
@@ -333,8 +360,9 @@ func _setup_scene() -> void:
 	xr_rig = XRRig.try_create(self)
 	if xr_rig != null:
 		xr_rig.render_scale = performance_options.render_scale if performance_options.enabled else selected_xr_resolution()
+		xr_rig.refresh_rate = float(selected_xr_refresh_rate())
 		if not xr_rig.simulated and not xr_rig.webxr:
-			get_viewport().msaa_3d = xr_msaa
+			get_viewport().msaa_3d = selected_xr_msaa()
 		add_child(xr_rig)
 		camera.current = false
 
@@ -786,9 +814,10 @@ func saved_game_options() -> Dictionary:
 		"controllerInvertY": gamepad.invert_y,
 		"controllerSens": gamepad.sensitivity,
 		"showHud": ui.is_hud_visible(),
-		"xrResolutionAuto": xr_resolution_auto,
+		"xrGraphicsAuto": xr_graphics_auto,
 		"xrResolutionScale": xr_resolution_scale,
 		"xrMsaa": xr_msaa,
+		"xrRefreshRate": xr_refresh_rate,
 	}
 
 

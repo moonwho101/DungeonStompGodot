@@ -118,6 +118,8 @@ var _xr_scale: HSlider
 var _xr_scale_val: Label
 var _xr_msaa: HSlider
 var _xr_msaa_val: Label
+var _xr_refresh: HSlider
+var _xr_refresh_val: Label
 var _btn_xr_graphics: Button
 var _btn_xr_back: Button
 var _btn_opt_back: Button
@@ -1312,8 +1314,8 @@ func _build_menu(root: Control) -> void:
 	var graphics := VBoxContainer.new()
 	graphics.add_theme_constant_override("separation", 14)
 	graphics.add_child(_view_header("VR Graphics"))
-	var graphics_settings := _section("Resolution and anti-aliasing")
-	_xr_auto = _toggle("Automatic Resolution")
+	var graphics_settings := _section("Display and quality")
+	_xr_auto = _toggle("Automatic Graphics")
 	graphics_settings.add_child(_xr_auto)
 	var scale_row := _field_label("Resolution Scale", "0.85x")
 	_xr_scale_val = scale_row[1]
@@ -1323,8 +1325,12 @@ func _build_menu(root: Control) -> void:
 	_xr_msaa_val = msaa_row[1]
 	_xr_msaa = _slider(0, 2, 1)
 	graphics_settings.add_child(_slider_block(msaa_row, _xr_msaa))
+	var refresh_row := _field_label("Refresh Rate", "90 Hz")
+	_xr_refresh_val = refresh_row[1]
+	_xr_refresh = _slider(0, Game.XR_REFRESH_RATES.size() - 1, 1)
+	graphics_settings.add_child(_slider_block(refresh_row, _xr_refresh))
 	graphics.add_child(graphics_settings)
-	graphics.add_child(_tip("Native VR only. Restart the game to apply changes.\nHigher settings improve clarity but may cause stutter."))
+	graphics.add_child(_tip("Native VR only. Restart to apply. Unsupported rates fall back.\nHigher settings can cause stutter."))
 	_btn_xr_back = _menu_button("Back")
 	graphics.add_child(_btn_xr_back)
 	outer.add_child(graphics)
@@ -1367,7 +1373,7 @@ func _build_menu(root: Control) -> void:
 		show_menu_view("options"))
 	_xr_auto.toggled.connect(func(on: bool):
 		if not _syncing:
-			game.xr_resolution_auto = on
+			game.xr_graphics_auto = on
 			sync_options()
 			game.save_game_options())
 	_xr_scale.value_changed.connect(func(v: float):
@@ -1379,6 +1385,12 @@ func _build_menu(root: Control) -> void:
 		_xr_msaa_val.text = ["Off", "2x", "4x"][int(v)]
 		if not _syncing:
 			game.xr_msaa = int(v)
+			game.save_game_options())
+	_xr_refresh.value_changed.connect(func(v: float):
+		var rate: int = Game.XR_REFRESH_RATES[int(v)]
+		_xr_refresh_val.text = "%d Hz" % rate
+		if not _syncing:
+			game.xr_refresh_rate = rate
 			game.save_game_options())
 	_opt_fullscreen.toggled.connect(_on_fullscreen)
 	_opt_god.toggled.connect(func(on: bool):
@@ -1533,12 +1545,16 @@ func sync_options() -> void:
 	_opt_hud.button_pressed = is_hud_visible()
 	_opt_sens.value = game.gamepad.sensitivity
 	_opt_sens_val.text = "%.1f" % game.gamepad.sensitivity
-	_xr_auto.button_pressed = game.xr_resolution_auto
-	_xr_scale.editable = not game.xr_resolution_auto
+	_xr_auto.button_pressed = game.xr_graphics_auto
+	_xr_scale.editable = not game.xr_graphics_auto
 	_xr_scale.value = game.selected_xr_resolution()
-	_xr_scale_val.text = "%.2fx%s" % [_xr_scale.value, " (Auto)" if game.xr_resolution_auto else ""]
-	_xr_msaa.value = game.xr_msaa
-	_xr_msaa_val.text = ["Off", "2x", "4x"][game.xr_msaa]
+	_xr_scale_val.text = "%.2fx%s" % [_xr_scale.value, " (Auto)" if game.xr_graphics_auto else ""]
+	_xr_msaa.editable = not game.xr_graphics_auto
+	_xr_msaa.value = game.selected_xr_msaa()
+	_xr_msaa_val.text = ["Off", "2x", "4x"][game.selected_xr_msaa()] + (" (Auto)" if game.xr_graphics_auto else "")
+	_xr_refresh.editable = not game.xr_graphics_auto
+	_xr_refresh.value = Game.XR_REFRESH_RATES.find(game.selected_xr_refresh_rate())
+	_xr_refresh_val.text = "%d Hz%s" % [game.selected_xr_refresh_rate(), " (Auto)" if game.xr_graphics_auto else ""]
 	_syncing = false
 	set_toggle_info("music", game.audio.is_music_on())
 	set_toggle_info("normalmap", game.normal_maps_enabled)
