@@ -179,20 +179,16 @@ static func _is_quest_3(model: String) -> bool:
 	return model.to_lower().strip_edges() in ["quest 3", "quest 3s", "meta quest 3", "meta quest 3s"]
 
 
-static func default_xr_resolution(model: String) -> float:
-	if _is_quest_3(model):
-		return 0.80
-	if model.to_lower().strip_edges() in ["quest 2", "quest pro", "meta quest 2", "meta quest pro"]:
-		return 0.70
-	return 0.75
+static func default_xr_resolution(_model: String) -> float:
+	return 0.85
 
 
 func selected_xr_resolution() -> float:
 	return default_xr_resolution(OS.get_model_name()) if xr_graphics_auto else xr_resolution_scale
 
 
-static func default_xr_msaa(model: String) -> int:
-	return Viewport.MSAA_4X if _is_quest_3(model) else Viewport.MSAA_2X
+static func default_xr_msaa(_model: String) -> int:
+	return Viewport.MSAA_2X
 
 
 func selected_xr_msaa() -> int:

@@ -127,7 +127,7 @@ Launch **Dungeon Stomp** from **Unknown Sources**. After installation, it needs 
 
 - **Package:** A Gradle-built `arm64-v8a` APK with XR mode enabled.
 - **Rendering:** Godot's Mobile renderer (Vulkan). The [OpenXR rig](scripts/xr_rig.gd) enables dynamic foveation and requests the chosen refresh rate.
-- **VR graphics options:** Options → VR Graphics Auto selects 0.85× resolution, 4× MSAA and 90 Hz for Quest 3/3S; Quest 2/Pro use 0.75×, 2× MSAA and 72 Hz. Unknown devices use 0.80×, 2× MSAA and 72 Hz. Turn Auto off for manual 0.70×–1.25× resolution, Off/2×/4× MSAA, and 72/80/90/96/100/120 Hz. If a rate is unavailable, OpenXR requests the fastest supported rate below it, or keeps the runtime rate if none is lower. Manual choices are retained when Auto is enabled. Restart to apply changes. Higher values can reduce FPS; these defaults need headset testing and do not guarantee performance. Native OpenXR only; desktop and WebXR are unaffected.
+- **VR graphics options:** Options → VR Graphics Auto selects 0.85× resolution and 2× MSAA on all headsets, with 90 Hz for Quest 3/3S and 72 Hz for Quest 2/Pro and other devices. Turn Auto off for manual 0.70×–1.25× resolution, Off/2×/4× MSAA, and 72/80/90/96/100/120 Hz. If a rate is unavailable, OpenXR requests the fastest supported rate below it, or keeps the runtime rate if none is lower. Manual choices are retained when Auto is enabled. Restart to apply changes. Higher values can reduce FPS; these defaults need headset testing and do not guarantee performance. Native OpenXR only; desktop and WebXR are unaffected.
 - **Tracking:** One tracked meter maps to 60 dungeon units. Swing speed is measured relative to your head, so walking forward with a still sword doesn't count as a swing. Each swing can hit a given monster only once.
 - **Data:** The [data export plugin](addons/data_export/plugin.gd) packs `Assets/`, `bin/`, `Sounds/`, and `Midi/` into the APK, so there's nothing extra to copy to the headset.
 
@@ -204,7 +204,7 @@ For byte-for-byte Python/Godot parity checks, put `godot` on `PATH` or set `$env
 Use **OVR Metrics Tool on the headset**, not desktop or simulated-XR FPS. The current
 [Meta performance requirement](https://developers.meta.com/horizon/resources/vrc-quest-performance-1/)
 requires sustained rendering at least 60 FPS and an interactive refresh rate of at least 72 Hz.
-Auto requests 90 Hz on Quest 3/3S and 72 Hz on Quest 2/Pro. A recent Quest 3 test used
+Auto requests 90 Hz on Quest 3/3S and 72 Hz on Quest 2/Pro and other devices. A recent Quest 3 test used
 0.85× render scale (1428 × 1496 per eye) at 90 Hz (11.11 ms per display frame).
 A 65–72 FPS app average at 90 Hz still means missed display frames; measure sustained
 performance on the headset rather than treating an average as a store pass.
