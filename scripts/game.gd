@@ -125,7 +125,7 @@ var current_gun_index := 0
 var dungeon_depth := 1
 var gen_options := {"numObjectsToPlace": 225, "seed": null, "weaponProgression": false}
 var normal_maps_enabled := true
-var sky_enabled := true # Options > Sky; on by default
+var sky_enabled := false
 var _space_sky: SpaceSky # created the first time the sky is turned on, so its panorama bake costs nothing when off
 
 # Player weapon view model

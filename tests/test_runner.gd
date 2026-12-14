@@ -208,7 +208,7 @@ func _sky_option_test() -> void:
 	var game := Game.new()
 	game.environment = Environment.new()
 	game.environment.background_mode = Environment.BG_COLOR
-	check(game.sky_enabled, "sky is on by default")
+	check(not game.sky_enabled, "sky is off by default")
 	game.set_sky_enabled(true)
 	check(game.environment.background_mode == Environment.BG_SKY and game.environment.sky != null,
 		"turning the sky on shows the SpaceSky backdrop")
