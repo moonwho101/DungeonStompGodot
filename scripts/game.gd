@@ -168,6 +168,37 @@ var _debug_menu := "" # --menu=<view>: open this menu view once loaded (screensh
 # never writing the saved run, so visual checks are repeatable and leave the player's save alone.
 var _test_level_path := ""
 var performance_options := parse_performance_options(PackedStringArray())
+var xr_resolution_auto := true
+var xr_resolution_scale := 0.85
+var xr_msaa := Viewport.MSAA_4X
+
+
+static func default_xr_resolution(model: String) -> float:
+	var name := model.to_lower().strip_edges()
+	if name == "quest 3" or name == "quest 3s" or name == "meta quest 3" or name == "meta quest 3s":
+		return 1.0
+	return 0.85
+
+
+func selected_xr_resolution() -> float:
+	return default_xr_resolution(OS.get_model_name()) if xr_resolution_auto else xr_resolution_scale
+
+
+func load_xr_graphics_options(saved: Variant) -> void:
+	if not saved is Dictionary:
+		return
+	if saved.get("xrResolutionAuto") is bool:
+		xr_resolution_auto = saved.xrResolutionAuto
+	var scale = saved.get("xrResolutionScale")
+	if (scale is float or scale is int) and is_finite(float(scale)) and float(scale) >= 0.7 and float(scale) <= 1.25:
+		xr_resolution_scale = float(scale)
+	elif scale != null:
+		push_warning("Ignoring invalid saved XR resolution scale")
+	var msaa = saved.get("xrMsaa")
+	if (msaa is float or msaa is int) and float(msaa) in [0.0, 1.0, 2.0]:
+		xr_msaa = int(msaa)
+	elif msaa != null:
+		push_warning("Ignoring invalid saved XR MSAA setting")
 
 
 func _ready() -> void:
@@ -175,6 +206,7 @@ func _ready() -> void:
 		set_process(false)
 		get_tree().quit(2)
 		return
+	load_xr_graphics_options(storage_get(GAME_OPTS_KEY))
 	_setup_scene()
 	Materials.texture_manager = texture_manager
 	ui.show_menu_view("main")
@@ -300,7 +332,9 @@ func _setup_scene() -> void:
 	# In VR the camera above stays the player body/head proxy; the rig renders from the tracked head.
 	xr_rig = XRRig.try_create(self)
 	if xr_rig != null:
-		xr_rig.render_scale = performance_options.render_scale
+		xr_rig.render_scale = performance_options.render_scale if performance_options.enabled else selected_xr_resolution()
+		if not xr_rig.simulated and not xr_rig.webxr:
+			get_viewport().msaa_3d = xr_msaa
 		add_child(xr_rig)
 		camera.current = false
 
@@ -752,6 +786,9 @@ func saved_game_options() -> Dictionary:
 		"controllerInvertY": gamepad.invert_y,
 		"controllerSens": gamepad.sensitivity,
 		"showHud": ui.is_hud_visible(),
+		"xrResolutionAuto": xr_resolution_auto,
+		"xrResolutionScale": xr_resolution_scale,
+		"xrMsaa": xr_msaa,
 	}
 
 

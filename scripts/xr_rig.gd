@@ -32,7 +32,7 @@ const WEAPON_OFFSET := Vector3.ZERO # extra anchor offset in grip space (units)
 const WEAPON_ROT_DEG := Vector3.ZERO # extra anchor rotation in grip space (degrees)
 
 const REFRESH_RATE := 90.0 # Hz; used when the headset offers it (Quest 3: 72/80/90/120)
-const RENDER_SCALE := 1.0 # runtime-recommended per-eye resolution
+const RENDER_SCALE := 0.85 # multiplier on the runtime-recommended per-eye resolution
 
 const UI_SIZE := Vector2i(1920, 1080)
 const UI_BASE_SIZE := Vector2i(1280, 720) # smaller layout canvas than desktop so text is readable on the panel

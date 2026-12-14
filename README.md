@@ -126,7 +126,8 @@ Launch **Dungeon Stomp** from **Unknown Sources**. After installation, it needs 
 <summary><strong>🔧 Under the hood: the Quest build</strong></summary>
 
 - **Package:** A Gradle-built `arm64-v8a` APK with XR mode enabled.
-- **Rendering:** Godot's Mobile renderer (Vulkan). The [OpenXR rig](scripts/xr_rig.gd) requests **90 Hz** when available (falling back to the highest supported rate below it), renders at **1.0×** the runtime's recommended per-eye resolution, and enables dynamic foveation.
+- **Rendering:** Godot's Mobile renderer (Vulkan). The [OpenXR rig](scripts/xr_rig.gd) requests **90 Hz** when available (falling back to the highest supported rate below it), uses a headset-dependent render scale, and enables dynamic foveation.
+- **VR graphics options:** Options → VR Graphics saves a headset-specific Auto resolution (Quest 3/3S: 1.0×; Quest 2/Pro and unknown devices: 0.85×), or a manual 0.70×–1.25× scale. MSAA can be Off, 2×, or 4× (default). Restart the game to apply changes. Higher values can reduce FPS; the automatic defaults are starting points, not performance guarantees. These controls affect native OpenXR, not desktop or WebXR.
 - **Tracking:** One tracked meter maps to 60 dungeon units. Swing speed is measured relative to your head, so walking forward with a still sword doesn't count as a swing. Each swing can hit a given monster only once.
 - **Data:** The [data export plugin](addons/data_export/plugin.gd) packs `Assets/`, `bin/`, `Sounds/`, and `Midi/` into the APK, so there's nothing extra to copy to the headset.
 
@@ -203,7 +204,8 @@ For byte-for-byte Python/Godot parity checks, put `godot` on `PATH` or set `$env
 Use **OVR Metrics Tool on the headset**, not desktop or simulated-XR FPS. The current
 [Meta performance requirement](https://developers.meta.com/horizon/resources/vrc-quest-performance-1/)
 requires sustained rendering at least 60 FPS and an interactive refresh rate of at least 72 Hz.
-The current test requests 90 Hz (11.11 ms per display frame) at 1.0× render scale.
+The game requests 90 Hz (11.11 ms per display frame). The most recent test used
+0.85× render scale (1428 × 1496 per eye on Quest 3); Auto now selects 1.0× on Quest 3/3S.
 A 65–72 FPS app average at 90 Hz still means missed display frames; measure sustained
 performance on the headset rather than treating an average as a store pass.
 
@@ -221,7 +223,7 @@ Compare one change at a time against the same `--perf-test` baseline:
 | `--perf-disable=dynamic-lights` | Hide pooled spell/teleporter/explosion lights without changing pool ownership or gameplay |
 | `--perf-disable=glare` | Submit no lamp halo/core instances; retain actual lights and other effects |
 | `--perf-disable=normal-maps` | Disable normal-map shading for this session |
-| `--perf-scale=1.1` or `--perf-scale=1.25` | Compare higher OpenXR eye-buffer resolutions against the 1.0 release default |
+| `--perf-scale=1.0`, `--perf-scale=1.1` or `--perf-scale=1.25` | Compare OpenXR eye-buffer resolutions against the 0.85 diagnostic baseline |
 
 Light/glare comparisons retain CPU simulation and uploads so they primarily isolate rendering
 cost. Scale overrides apply to native OpenXR, not desktop, simulated XR, or WebXR.

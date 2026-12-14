@@ -40,6 +40,7 @@ func _run_tests() -> void:
 	_monster_fixture_cleanup_tests()
 	_effect_pool_tests()
 	_performance_comparison_tests()
+	_xr_graphics_option_tests()
 	_minimap_index_tests()
 	await _xr_swing_tests()
 	await _webxr_ui_transition_test()
@@ -123,6 +124,41 @@ func _performance_comparison_tests() -> void:
 	game.ui.free()
 	game.free()
 	Materials.set_normal_maps_enabled(true)
+
+
+func _xr_graphics_option_tests() -> void:
+	print("\n--- XR graphics options ---")
+	check(Game.default_xr_resolution("Quest 3") == 1.0
+		and Game.default_xr_resolution("Meta Quest 3S") == 1.0
+		and Game.default_xr_resolution("Quest 2") == 0.85
+		and Game.default_xr_resolution("Quest Pro") == 0.85
+		and Game.default_xr_resolution("unknown") == 0.85,
+		"headset defaults use the expected conservative fallback")
+	var game := Game.new()
+	game.load_xr_graphics_options({"xrResolutionAuto": false, "xrResolutionScale": 1.15, "xrMsaa": 1})
+	check(not game.xr_resolution_auto and is_equal_approx(game.selected_xr_resolution(), 1.15)
+		and game.xr_msaa == Viewport.MSAA_2X, "saved manual resolution and MSAA are restored")
+	game.load_xr_graphics_options({"xrResolutionAuto": true})
+	check(game.xr_resolution_auto and is_equal_approx(game.selected_xr_resolution(), Game.default_xr_resolution(OS.get_model_name()))
+		and is_equal_approx(game.xr_resolution_scale, 1.15), "auto preserves the manual setting for later")
+	game.load_xr_graphics_options({"xrResolutionScale": 3.0, "xrMsaa": 9})
+	check(is_equal_approx(game.xr_resolution_scale, 1.15) and game.xr_msaa == Viewport.MSAA_2X,
+		"invalid saved graphics values are rejected")
+	game.audio = AudioManager.new()
+	game.gamepad = GamepadInput.new()
+	game.ui = GameUI.new()
+	game.ui.game = game
+	root.add_child(game.ui)
+	var saved := game.saved_game_options()
+	var restored := Game.new()
+	restored.load_xr_graphics_options(saved)
+	check(restored.xr_resolution_auto and is_equal_approx(restored.xr_resolution_scale, 1.15)
+		and restored.xr_msaa == Viewport.MSAA_2X, "graphics settings survive an options serialization round trip")
+	restored.free()
+	game.ui.free()
+	game.audio.free()
+	game.gamepad.free()
+	game.free()
 
 
 func _sky_option_test() -> void:

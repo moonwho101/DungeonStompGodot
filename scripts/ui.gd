@@ -113,6 +113,13 @@ var _opt_fullscreen: CheckButton
 var _opt_tip: Label # keyboard shortcuts; hidden on the VR panel
 var _opt_sens: HSlider
 var _opt_sens_val: Label
+var _xr_auto: CheckButton
+var _xr_scale: HSlider
+var _xr_scale_val: Label
+var _xr_msaa: HSlider
+var _xr_msaa_val: Label
+var _btn_xr_graphics: Button
+var _btn_xr_back: Button
 var _btn_opt_back: Button
 var _syncing := false
 
@@ -1273,6 +1280,8 @@ func _build_menu(root: Control) -> void:
 	var video := _section("Video")
 	for c in [_opt_normal, _opt_sky, _opt_hud, _opt_fullscreen]:
 		video.add_child(c)
+	_btn_xr_graphics = _menu_button("VR Graphics")
+	video.add_child(_btn_xr_graphics)
 	var sound := _section("Audio")
 	sound.add_child(_opt_music)
 	left.add_child(video)
@@ -1299,6 +1308,27 @@ func _build_menu(root: Control) -> void:
 	opts.add_child(_btn_opt_back)
 	outer.add_child(opts)
 	_views["options"] = opts
+
+	var graphics := VBoxContainer.new()
+	graphics.add_theme_constant_override("separation", 14)
+	graphics.add_child(_view_header("VR Graphics"))
+	var graphics_settings := _section("Resolution and anti-aliasing")
+	_xr_auto = _toggle("Automatic Resolution")
+	graphics_settings.add_child(_xr_auto)
+	var scale_row := _field_label("Resolution Scale", "0.85x")
+	_xr_scale_val = scale_row[1]
+	_xr_scale = _slider(0.7, 1.25, 0.05)
+	graphics_settings.add_child(_slider_block(scale_row, _xr_scale))
+	var msaa_row := _field_label("MSAA", "4x")
+	_xr_msaa_val = msaa_row[1]
+	_xr_msaa = _slider(0, 2, 1)
+	graphics_settings.add_child(_slider_block(msaa_row, _xr_msaa))
+	graphics.add_child(graphics_settings)
+	graphics.add_child(_tip("Native VR only. Restart the game to apply changes.\nHigher settings improve clarity but may cause stutter."))
+	_btn_xr_back = _menu_button("Back")
+	graphics.add_child(_btn_xr_back)
+	outer.add_child(graphics)
+	_views["xr_graphics"] = graphics
 
 	# Controls view: keyboard + gamepad on a flat screen, controller bindings on the VR panel (see _fit_menu)
 	var ctrl := VBoxContainer.new()
@@ -1328,6 +1358,28 @@ func _build_menu(root: Control) -> void:
 	_btn_generate.pressed.connect(_on_generate)
 	_btn_gen_back.pressed.connect(_on_back)
 	_btn_opt_back.pressed.connect(_on_back)
+	_btn_xr_graphics.pressed.connect(func():
+		_click_sound()
+		sync_options()
+		show_menu_view("xr_graphics"))
+	_btn_xr_back.pressed.connect(func():
+		_click_sound()
+		show_menu_view("options"))
+	_xr_auto.toggled.connect(func(on: bool):
+		if not _syncing:
+			game.xr_resolution_auto = on
+			sync_options()
+			game.save_game_options())
+	_xr_scale.value_changed.connect(func(v: float):
+		_xr_scale_val.text = "%.2fx" % v
+		if not _syncing:
+			game.xr_resolution_scale = v
+			game.save_game_options())
+	_xr_msaa.value_changed.connect(func(v: float):
+		_xr_msaa_val.text = ["Off", "2x", "4x"][int(v)]
+		if not _syncing:
+			game.xr_msaa = int(v)
+			game.save_game_options())
 	_opt_fullscreen.toggled.connect(_on_fullscreen)
 	_opt_god.toggled.connect(func(on: bool):
 		if on != game.is_invincible:
@@ -1481,6 +1533,12 @@ func sync_options() -> void:
 	_opt_hud.button_pressed = is_hud_visible()
 	_opt_sens.value = game.gamepad.sensitivity
 	_opt_sens_val.text = "%.1f" % game.gamepad.sensitivity
+	_xr_auto.button_pressed = game.xr_resolution_auto
+	_xr_scale.editable = not game.xr_resolution_auto
+	_xr_scale.value = game.selected_xr_resolution()
+	_xr_scale_val.text = "%.2fx%s" % [_xr_scale.value, " (Auto)" if game.xr_resolution_auto else ""]
+	_xr_msaa.value = game.xr_msaa
+	_xr_msaa_val.text = ["Off", "2x", "4x"][game.xr_msaa]
 	_syncing = false
 	set_toggle_info("music", game.audio.is_music_on())
 	set_toggle_info("normalmap", game.normal_maps_enabled)
