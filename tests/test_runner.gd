@@ -138,12 +138,9 @@ func _performance_comparison_tests() -> void:
 
 func _xr_graphics_option_tests() -> void:
 	print("\n--- XR graphics options ---")
-	check(Game.default_xr_resolution("Quest 3") == 1.0
-		and Game.default_xr_resolution("Meta Quest 3S") == 1.0
-		and Game.default_xr_resolution("Quest 2") == 0.85
-		and Game.default_xr_resolution("Quest Pro") == 0.85
-		and Game.default_xr_resolution("unknown") == 0.85,
-		"headset defaults use the expected conservative fallback")
+	for model in ["Quest 2", "Quest Pro", "Meta Quest 2", "Meta Quest Pro", "  META QUEST 2  "]:
+		check(is_equal_approx(Game.default_xr_resolution(model), 0.75), "%s defaults to 0.75x resolution" % model)
+	check(is_equal_approx(Game.default_xr_resolution("unknown"), 0.8), "unknown headset uses 0.8x resolution fallback")
 	var game := Game.new()
 	game.load_xr_graphics_options({"xrResolutionAuto": false, "xrResolutionScale": 1.15, "xrMsaa": 2, "xrRefreshRate": 80})
 	check(not game.xr_graphics_auto and is_equal_approx(game.selected_xr_resolution(), 1.15)
@@ -158,8 +155,8 @@ func _xr_graphics_option_tests() -> void:
 	for model in ["Quest 2", "Quest Pro", "unknown"]:
 		check(Game.default_xr_msaa(model) == Viewport.MSAA_2X, "%s defaults to 2x MSAA" % model)
 	for model in ["Quest 3", "Quest 3S", "Meta Quest 3", "Meta Quest 3S"]:
-		check(Game.default_xr_resolution(model) == 1.0 and Game.default_xr_msaa(model) == Viewport.MSAA_4X
-			and Game.default_xr_refresh_rate(model) == 90, "%s defaults to 1.0x, 4x MSAA and 90 Hz" % model)
+		check(is_equal_approx(Game.default_xr_resolution(model), 0.85) and Game.default_xr_msaa(model) == Viewport.MSAA_4X
+			and Game.default_xr_refresh_rate(model) == 90, "%s defaults to 0.85x, 4x MSAA and 90 Hz" % model)
 	check(Game.default_xr_refresh_rate("Quest 2") == 72 and Game.default_xr_refresh_rate("Quest Pro") == 72
 		and Game.default_xr_refresh_rate("Meta Quest 3") == 90 and Game.default_xr_refresh_rate("Quest 3S") == 90
 		and Game.default_xr_refresh_rate("unknown") == 72, "headset refresh defaults and unknown fallback")
@@ -185,6 +182,7 @@ func _xr_graphics_option_tests() -> void:
 	game.performance_options.enabled = true
 	game.ui.sync_options()
 	check(not game.ui._xr_scale.editable and not game.ui._xr_msaa.editable and not game.ui._xr_refresh.editable
+		and is_equal_approx(game.ui._xr_scale.value, Game.default_xr_resolution(OS.get_model_name()))
 		and int(game.ui._xr_msaa.value) == Game.default_xr_msaa(OS.get_model_name())
 		and Game.XR_REFRESH_RATES[int(game.ui._xr_refresh.value)] == Game.default_xr_refresh_rate(OS.get_model_name()),
 		"auto displays and locks all defaults")

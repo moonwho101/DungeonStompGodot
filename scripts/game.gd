@@ -180,7 +180,11 @@ static func _is_quest_3(model: String) -> bool:
 
 
 static func default_xr_resolution(model: String) -> float:
-	return 1.0 if _is_quest_3(model) else 0.85
+	if _is_quest_3(model):
+		return 0.85
+	if model.to_lower().strip_edges() in ["quest 2", "quest pro", "meta quest 2", "meta quest pro"]:
+		return 0.75
+	return 0.8
 
 
 func selected_xr_resolution() -> float:
