@@ -51,6 +51,7 @@ func _run_tests() -> void:
 	_effect_pool_tests()
 	_performance_comparison_tests()
 	_xr_graphics_option_tests()
+	_spotlight_option_tests()
 	_minimap_index_tests()
 	await _xr_swing_tests()
 	await _webxr_ui_transition_test()
@@ -145,6 +146,11 @@ func _xr_graphics_option_tests() -> void:
 		check(is_equal_approx(Game.default_xr_resolution(model), 0.85) and Game.default_xr_msaa(model) == Viewport.MSAA_2X
 			and Game.default_xr_refresh_rate(model) == 90, "%s defaults to 0.85x, 2x MSAA and 90 Hz" % model)
 	var game := Game.new()
+	check(not game.selected_xr_spotlights(), "auto defaults spotlights and glow off")
+	game.load_xr_graphics_options({"xrGraphicsAuto": false, "xrSpotlights": true})
+	check(game.selected_xr_spotlights(), "manual spotlights preference loads")
+	game.load_xr_graphics_options({"xrSpotlights": 1})
+	check(game.xr_spotlights, "invalid saved spotlights preference is rejected")
 	game.load_xr_graphics_options({"xrResolutionAuto": false, "xrResolutionScale": 1.15, "xrMsaa": 2, "xrRefreshRate": 80})
 	check(not game.xr_graphics_auto and is_equal_approx(game.selected_xr_resolution(), 1.15)
 		and game.selected_xr_msaa() == Viewport.MSAA_4X and game.selected_xr_refresh_rate() == 80,
@@ -176,12 +182,19 @@ func _xr_graphics_option_tests() -> void:
 	root.add_child(game.ui)
 	game.performance_options.enabled = true
 	game.ui.sync_options()
+	check(game.ui._xr_spotlights.disabled and not game.ui._xr_spotlights.button_pressed
+		and game.xr_spotlights, "auto locks spotlights off while preserving manual choice")
 	check(not game.ui._xr_scale.editable and not game.ui._xr_msaa.editable and not game.ui._xr_refresh.editable
 		and is_equal_approx(game.ui._xr_scale.value, Game.default_xr_resolution(OS.get_model_name()))
 		and int(game.ui._xr_msaa.value) == Game.default_xr_msaa(OS.get_model_name())
 		and Game.XR_REFRESH_RATES[int(game.ui._xr_refresh.value)] == Game.default_xr_refresh_rate(OS.get_model_name()),
 		"auto displays and locks all defaults")
 	game.ui._xr_auto.button_pressed = false
+	check(not game.ui._xr_spotlights.disabled and game.ui._xr_spotlights.button_pressed,
+		"manual mode restores spotlights toggle")
+	game.ui._xr_spotlights.button_pressed = false
+	check(not game.xr_spotlights, "spotlights toggle saves manual off")
+	game.ui._xr_spotlights.button_pressed = true
 	check(game.ui._xr_scale.editable and game.ui._xr_msaa.editable and game.ui._xr_refresh.editable
 		and is_equal_approx(game.ui._xr_scale.value, 1.15) and int(game.ui._xr_msaa.value) == Viewport.MSAA_4X
 		and Game.XR_REFRESH_RATES[int(game.ui._xr_refresh.value)] == 80,
@@ -192,6 +205,8 @@ func _xr_graphics_option_tests() -> void:
 	var saved := game.saved_game_options()
 	var restored := Game.new()
 	restored.load_xr_graphics_options(saved)
+	check(restored.xr_spotlights and not restored.selected_xr_spotlights(),
+		"auto and manual spotlights preference survive serialization")
 	check(restored.xr_graphics_auto and is_equal_approx(restored.xr_resolution_scale, 1.15)
 		and restored.xr_msaa == Viewport.MSAA_4X and restored.selected_xr_msaa() == Game.default_xr_msaa(OS.get_model_name())
 		and restored.xr_refresh_rate == 96,
@@ -201,6 +216,30 @@ func _xr_graphics_option_tests() -> void:
 	game.audio.free()
 	game.gamepad.free()
 	game.free()
+
+
+func _spotlight_option_tests() -> void:
+	for enabled in [false, true]:
+		var fx := Effects.new()
+		fx.render_spotlights = enabled
+		root.add_child(fx)
+		for type in ["flicker", "spotlight"]:
+			var src := Parsers.LightSource.new()
+			src.type = type
+			src.pos = Vector3(0, 160, 0)
+			src.color = Vector3(14, 7, 0)
+			fx.register_lamp(src)
+		fx.update_lighting(0.0, 0.1, Vector3.ZERO)
+		var point: Effects.Lamp = fx.lamps[0]
+		var spot: Effects.Lamp = fx.lamps[1]
+		check(point.slot != null and point.slot.light.visible, "spotlights option preserves point lights")
+		check((spot.slot != null) == enabled, "spotlights option controls spotlight selection")
+		check(fx._halo_mm.visible_instance_count == (2 if enabled else 1)
+			and fx._core_mm.visible_instance_count == fx._halo_mm.visible_instance_count,
+			"spotlights option controls both spotlight glow batches")
+		var dynamic := fx.acquire_dynamic_light(0xffffff, 1000, 200)
+		check(dynamic != null and dynamic.light.visible, "spotlights option preserves dynamic lights")
+		fx.free()
 
 
 func _sky_option_test() -> void:

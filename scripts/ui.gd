@@ -120,6 +120,7 @@ var _xr_msaa: HSlider
 var _xr_msaa_val: Label
 var _xr_refresh: HSlider
 var _xr_refresh_val: Label
+var _xr_spotlights: CheckButton
 var _btn_xr_graphics: Button
 var _btn_xr_back: Button
 var _btn_opt_back: Button
@@ -1329,6 +1330,8 @@ func _build_menu(root: Control) -> void:
 	_xr_refresh_val = refresh_row[1]
 	_xr_refresh = _slider(0, Game.XR_REFRESH_RATES.size() - 1, 1)
 	graphics_settings.add_child(_slider_block(refresh_row, _xr_refresh))
+	_xr_spotlights = _toggle("Spotlights and Glow")
+	graphics_settings.add_child(_xr_spotlights)
 	graphics.add_child(graphics_settings)
 	graphics.add_child(_tip("Native VR only. Restart to apply. Unsupported rates fall back.\nHigher settings can cause stutter."))
 	_btn_xr_back = _menu_button("Back")
@@ -1391,6 +1394,10 @@ func _build_menu(root: Control) -> void:
 		_xr_refresh_val.text = "%d Hz" % rate
 		if not _syncing:
 			game.xr_refresh_rate = rate
+			game.save_game_options())
+	_xr_spotlights.toggled.connect(func(on: bool):
+		if not _syncing:
+			game.xr_spotlights = on
 			game.save_game_options())
 	_opt_fullscreen.toggled.connect(_on_fullscreen)
 	_opt_god.toggled.connect(func(on: bool):
@@ -1555,6 +1562,9 @@ func sync_options() -> void:
 	_xr_refresh.editable = not game.xr_graphics_auto
 	_xr_refresh.value = Game.XR_REFRESH_RATES.find(game.selected_xr_refresh_rate())
 	_xr_refresh_val.text = "%d Hz%s" % [game.selected_xr_refresh_rate(), " (Auto)" if game.xr_graphics_auto else ""]
+	_xr_spotlights.disabled = game.xr_graphics_auto
+	_xr_spotlights.button_pressed = game.selected_xr_spotlights()
+	_xr_spotlights.text = "Spotlights and Glow" + (" (Auto)" if game.xr_graphics_auto else "")
 	_syncing = false
 	set_toggle_info("music", game.audio.is_music_on())
 	set_toggle_info("normalmap", game.normal_maps_enabled)

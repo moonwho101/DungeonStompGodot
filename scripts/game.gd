@@ -172,6 +172,7 @@ var xr_graphics_auto := true
 var xr_resolution_scale := 0.85
 var xr_msaa := Viewport.MSAA_4X
 var xr_refresh_rate := 90
+var xr_spotlights := false
 const XR_REFRESH_RATES := [72, 80, 90, 96, 100, 120]
 
 
@@ -205,6 +206,10 @@ func selected_xr_refresh_rate() -> int:
 	return default_xr_refresh_rate(OS.get_model_name()) if xr_graphics_auto else xr_refresh_rate
 
 
+func selected_xr_spotlights() -> bool:
+	return false if xr_graphics_auto else xr_spotlights
+
+
 func load_xr_graphics_options(saved: Variant) -> void:
 	if not saved is Dictionary:
 		return
@@ -226,6 +231,11 @@ func load_xr_graphics_options(saved: Variant) -> void:
 		xr_refresh_rate = int(rate)
 	elif rate != null:
 		push_warning("Ignoring invalid saved XR refresh rate")
+	var spotlights = saved.get("xrSpotlights")
+	if spotlights is bool:
+		xr_spotlights = spotlights
+	elif spotlights != null:
+		push_warning("Ignoring invalid saved XR spotlights setting")
 
 
 func _ready() -> void:
@@ -368,6 +378,8 @@ func _setup_scene() -> void:
 
 	fx = Effects.new()
 	fx.name = "Effects"
+	if xr_rig != null and not xr_rig.simulated and not xr_rig.webxr:
+		fx.render_spotlights = selected_xr_spotlights()
 	fx.render_lamp_lights = performance_options.disable != "lamp-lights"
 	fx.render_dynamic_lights = performance_options.disable != "dynamic-lights"
 	fx.render_lamp_glares = performance_options.disable != "glare"
@@ -818,6 +830,7 @@ func saved_game_options() -> Dictionary:
 		"xrResolutionScale": xr_resolution_scale,
 		"xrMsaa": xr_msaa,
 		"xrRefreshRate": xr_refresh_rate,
+		"xrSpotlights": xr_spotlights,
 	}
 
 

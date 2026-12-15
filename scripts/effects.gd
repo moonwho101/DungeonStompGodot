@@ -164,6 +164,7 @@ var dynamic_slots: Array = []
 var render_lamp_lights := true
 var render_dynamic_lights := true
 var render_lamp_glares := true
+var render_spotlights := true
 var _light_refresh_timer := LIGHT_REFRESH_INTERVAL
 var _near_lamps: Array = []
 var _near_center := Vector3.INF
@@ -233,7 +234,7 @@ func _ready() -> void:
 		var s := LightSlot.new()
 		s.light = l
 		flicker_slots.append(s)
-	for i in MAX_SPOT_LIGHTS:
+	for i in (MAX_SPOT_LIGHTS if render_spotlights else 0):
 		var l := SpotLight3D.new()
 		l.spot_range = LIGHT_RANGE
 		l.spot_attenuation = LIGHT_DECAY
@@ -437,6 +438,8 @@ func update_lighting(t: float, delta: float, player_pos: Vector3) -> void:
 	var range_sq := LIGHT_RANGE * LIGHT_RANGE
 	var drawn := 0
 	for lamp: Lamp in _near_lamps:
+		if lamp.type == "spotlight" and not render_spotlights:
+			continue
 		var dist_sq := lamp.pos.distance_squared_to(player_pos)
 		if dist_sq > range_sq:
 			lamp.dist = INF
