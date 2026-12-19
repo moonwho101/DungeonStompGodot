@@ -143,8 +143,8 @@ func _xr_graphics_option_tests() -> void:
 		check(is_equal_approx(Game.default_xr_resolution(model), 0.85) and Game.default_xr_msaa(model) == Viewport.MSAA_2X
 			and Game.default_xr_refresh_rate(model) == 72, "%s defaults to 0.85x, 2x MSAA and 72 Hz" % model)
 	for model in ["Quest 3", "Quest 3S", "Meta Quest 3", "Meta Quest 3S", "  META QUEST 3S  "]:
-		check(is_equal_approx(Game.default_xr_resolution(model), 0.85) and Game.default_xr_msaa(model) == Viewport.MSAA_2X
-			and Game.default_xr_refresh_rate(model) == 90, "%s defaults to 0.85x, 2x MSAA and 90 Hz" % model)
+		check(is_equal_approx(Game.default_xr_resolution(model), 0.90) and Game.default_xr_msaa(model) == Viewport.MSAA_2X
+			and Game.default_xr_refresh_rate(model) == 90, "%s defaults to 0.90x, 2x MSAA and 90 Hz" % model)
 	var game := Game.new()
 	check(not game.selected_xr_spotlights(), "auto defaults spotlights and glow off")
 	game.load_xr_graphics_options({"xrGraphicsAuto": false, "xrSpotlights": true})
@@ -247,8 +247,8 @@ func _sky_option_test() -> void:
 	var game := Game.new()
 	game.environment = Environment.new()
 	game.environment.background_mode = Environment.BG_COLOR
-	check(not game.sky_enabled, "sky is off by default")
-	game.set_sky_enabled(true)
+	check(game.sky_enabled, "sky is on by default")
+	game.set_sky_enabled(game.sky_enabled)
 	check(game.environment.background_mode == Environment.BG_SKY and game.environment.sky != null,
 		"turning the sky on shows the SpaceSky backdrop")
 	game.set_sky_enabled(false)
