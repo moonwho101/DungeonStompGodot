@@ -125,7 +125,7 @@ var current_gun_index := 0
 var dungeon_depth := 1
 var gen_options := {"numObjectsToPlace": 225, "seed": null, "weaponProgression": false}
 var normal_maps_enabled := true
-var sky_enabled := false
+var sky_enabled := true
 var _space_sky: SpaceSky # created the first time the sky is turned on, so its panorama bake costs nothing when off
 
 # Player weapon view model
@@ -180,7 +180,9 @@ static func _is_quest_3(model: String) -> bool:
 	return model.to_lower().strip_edges() in ["quest 3", "quest 3s", "meta quest 3", "meta quest 3s"]
 
 
-static func default_xr_resolution(_model: String) -> float:
+static func default_xr_resolution(model: String) -> float:
+	if _is_quest_3(model):
+		return 0.90
 	return 0.85
 
 
