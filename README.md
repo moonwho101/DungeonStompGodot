@@ -211,6 +211,27 @@ Auto requests 90 Hz on Quest 3/3S and 72 Hz on Quest 2/Pro and other devices. A 
 A 65–72 FPS app average at 90 Hz still means missed display frames; measure sustained
 performance on the headset rather than treating an average as a store pass.
 
+For a rough lower-power comparison on Quest 3, connect an authorized headset over USB or
+wireless ADB, launch the APK, and run in PowerShell from the repository root:
+
+```powershell
+.\tools\quest_throttle.ps1
+.\tools\quest_throttle.ps1 -c  # reset the settings after testing
+```
+
+The script sets CPU/GPU levels to `2`, texture width/height to `1440`/`1584`, and
+dynamic/fixed foveation to `0`/`3`. `-c` sets CPU/GPU levels to `-1`,
+texture width/height to `0`/`0`, and dynamic/fixed foveation to `1`/`0`;
+it does **not** restore previous custom values.
+If multiple devices are connected, add `-Serial <adb-serial>` (see `adb devices`);
+if ADB is not on PATH, add `-AdbPath C:\platform-tools\adb.exe`.
+Successful commands do not establish that the runtime honored the requests or that clocks
+are locked. Check actual settings, clocks and timings with OVR Metrics. Quest 3 hardware and its
+automatic graphics settings differ from Quest 2, so this is not Quest 2 emulation or a
+substitute for testing on a Quest 2. For a closer comparison, disable VR Graphics Auto,
+select 0.85× resolution, 2× MSAA and 72 Hz, and disable spotlights; restart to apply.
+These settings still use the Quest 3's eye-buffer size and hardware.
+
 The opt-in `--perf-test` launch flag defaults to the cathedral fixture, ignores saved
 runs/options, and blocks writes to game storage for that session. Without it, all release
 settings and save behavior are unchanged. Add `--autostart` to enter the fixture immediately.
