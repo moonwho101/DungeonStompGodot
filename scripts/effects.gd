@@ -160,6 +160,11 @@ var lamps: Array = []
 var flicker_slots: Array = []
 var spot_slots: Array = []
 var dynamic_slots: Array = []
+# Launch-only A/B controls: keep simulation and pool ownership intact while isolating rendering cost.
+var render_lamp_lights := true
+var render_dynamic_lights := true
+var render_lamp_glares := true
+var render_spotlights := true
 var _light_refresh_timer := LIGHT_REFRESH_INTERVAL
 var _near_lamps: Array = []
 var _near_center := Vector3.INF
@@ -229,7 +234,7 @@ func _ready() -> void:
 		var s := LightSlot.new()
 		s.light = l
 		flicker_slots.append(s)
-	for i in MAX_SPOT_LIGHTS:
+	for i in (MAX_SPOT_LIGHTS if render_spotlights else 0):
 		var l := SpotLight3D.new()
 		l.spot_range = LIGHT_RANGE
 		l.spot_attenuation = LIGHT_DECAY
@@ -266,7 +271,6 @@ func _init_lamp_glares() -> void:
 	_halo_buf.fill(0.0)
 	_core_buf.resize(MAX_VISIBLE_LAMPS * 16)
 	_core_buf.fill(0.0)
-	var sh := _billboard_shader(LAMP_GLARE_SHADER.replace("#GLARE_ALPHA#", GLARE_ALPHA))
 	for kind in 2:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -277,8 +281,7 @@ func _init_lamp_glares() -> void:
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		var mat := ShaderMaterial.new()
-		mat.shader = sh
-		mat.set_shader_parameter("kind", kind)
+		mat.shader = _billboard_shader(LAMP_GLARE_SHADER.replace("#GLARE_ALPHA#", _glare_alpha_for_kind(kind)))
 		mat.render_priority = 10 + kind
 		mmi.material_override = mat
 		mmi.custom_aabb = AABB(Vector3(-1e6, -1e6, -1e6), Vector3(2e6, 2e6, 2e6))
@@ -300,13 +303,16 @@ func _billboard_shader(code: String, extra: String = "") -> Shader:
 	return sh
 
 
+static func _glare_alpha_for_kind(kind: int) -> String:
+	return GLARE_ALPHA.replace("uniform int kind = 0;", "const int kind = %d;" % kind)
+
+
 func glare_material(kind: int, fog: bool, priority: int = 0) -> ShaderMaterial:
 	var key := "%d|%s|%d" % [kind, fog, priority]
 	if _glare_materials.has(key):
 		return _glare_materials[key]
 	var mat := ShaderMaterial.new()
-	mat.shader = _billboard_shader(GLARE_SHADER.replace("#FOG#", "" if fog else ", fog_disabled").replace("#GLARE_ALPHA#", GLARE_ALPHA))
-	mat.set_shader_parameter("kind", kind)
+	mat.shader = _billboard_shader(GLARE_SHADER.replace("#FOG#", "" if fog else ", fog_disabled").replace("#GLARE_ALPHA#", _glare_alpha_for_kind(kind)))
 	mat.render_priority = priority
 	_glare_materials[key] = mat
 	return mat
@@ -403,7 +409,7 @@ func _refresh_light_slots(type: String, slots: Array) -> void:
 				s.releasing = false
 				lamp.slot = s
 				s.light.light_color = lamp.color
-				s.light.visible = true
+				s.light.visible = render_lamp_lights
 				if lamp.type == "spotlight":
 					s.light.position = lamp.pos
 					var target := lamp.pos + lamp.dir * 100.0
@@ -432,6 +438,8 @@ func update_lighting(t: float, delta: float, player_pos: Vector3) -> void:
 	var range_sq := LIGHT_RANGE * LIGHT_RANGE
 	var drawn := 0
 	for lamp: Lamp in _near_lamps:
+		if lamp.type == "spotlight" and not render_spotlights:
+			continue
 		var dist_sq := lamp.pos.distance_squared_to(player_pos)
 		if dist_sq > range_sq:
 			lamp.dist = INF
@@ -461,8 +469,8 @@ func update_lighting(t: float, delta: float, player_pos: Vector3) -> void:
 	if drawn > 0:
 		RenderingServer.multimesh_set_buffer(_halo_mm.get_rid(), _halo_buf)
 		RenderingServer.multimesh_set_buffer(_core_mm.get_rid(), _core_buf)
-	_halo_mm.visible_instance_count = drawn
-	_core_mm.visible_instance_count = drawn
+	_halo_mm.visible_instance_count = drawn if render_lamp_glares else 0
+	_core_mm.visible_instance_count = drawn if render_lamp_glares else 0
 
 	_light_refresh_timer += delta
 	if _light_refresh_timer >= LIGHT_REFRESH_INTERVAL:
@@ -503,7 +511,7 @@ func acquire_dynamic_light(color_hex: int, intensity: float, distance: float) ->
 		s.light.light_color = hex_color(color_hex)
 		s.light.light_energy = intensity / PI
 		(s.light as OmniLight3D).omni_range = distance
-		s.light.visible = true
+		s.light.visible = render_dynamic_lights
 		return s
 	return null
 

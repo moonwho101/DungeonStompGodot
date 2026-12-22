@@ -125,7 +125,7 @@ var current_gun_index := 0
 var dungeon_depth := 1
 var gen_options := {"numObjectsToPlace": 225, "seed": null, "weaponProgression": false}
 var normal_maps_enabled := true
-var sky_enabled := true # Options > Sky; on by default
+var sky_enabled := false
 var _space_sky: SpaceSky # created the first time the sky is turned on, so its panorama bake costs nothing when off
 
 # Player weapon view model
@@ -167,10 +167,83 @@ var _debug_menu := "" # --menu=<view>: open this menu view once loaded (screensh
 # --test-level[=<name>]: always play bin/level99.map (or tests/levels/<name>.map) from its start, ignoring and
 # never writing the saved run, so visual checks are repeatable and leave the player's save alone.
 var _test_level_path := ""
+var performance_options := parse_performance_options(PackedStringArray())
+var xr_graphics_auto := true
+var xr_resolution_scale := 0.85
+var xr_msaa := Viewport.MSAA_4X
+var xr_refresh_rate := 90
+var xr_spotlights := false
+const XR_REFRESH_RATES := [72, 80, 90, 96, 100, 120]
+
+
+static func _is_quest_3(model: String) -> bool:
+	return model.to_lower().strip_edges() in ["quest 3", "quest 3s", "meta quest 3", "meta quest 3s"]
+
+
+static func default_xr_resolution(_model: String) -> float:
+	return 0.85
+
+
+func selected_xr_resolution() -> float:
+	return default_xr_resolution(OS.get_model_name()) if xr_graphics_auto else xr_resolution_scale
+
+
+static func default_xr_msaa(_model: String) -> int:
+	return Viewport.MSAA_2X
+
+
+func selected_xr_msaa() -> int:
+	return default_xr_msaa(OS.get_model_name()) if xr_graphics_auto else xr_msaa
+
+
+static func default_xr_refresh_rate(model: String) -> int:
+	if _is_quest_3(model):
+		return 90
+	return 72
+
+
+func selected_xr_refresh_rate() -> int:
+	return default_xr_refresh_rate(OS.get_model_name()) if xr_graphics_auto else xr_refresh_rate
+
+
+func selected_xr_spotlights() -> bool:
+	return false if xr_graphics_auto else xr_spotlights
+
+
+func load_xr_graphics_options(saved: Variant) -> void:
+	if not saved is Dictionary:
+		return
+	var auto = saved.get("xrGraphicsAuto", saved.get("xrResolutionAuto"))
+	if auto is bool:
+		xr_graphics_auto = auto
+	var scale = saved.get("xrResolutionScale")
+	if (scale is float or scale is int) and is_finite(float(scale)) and float(scale) >= 0.7 and float(scale) <= 1.25:
+		xr_resolution_scale = float(scale)
+	elif scale != null:
+		push_warning("Ignoring invalid saved XR resolution scale")
+	var msaa = saved.get("xrMsaa")
+	if (msaa is float or msaa is int) and float(msaa) in [0.0, 1.0, 2.0]:
+		xr_msaa = int(msaa)
+	elif msaa != null:
+		push_warning("Ignoring invalid saved XR MSAA setting")
+	var rate = saved.get("xrRefreshRate")
+	if (rate is float or rate is int) and is_finite(float(rate)) and float(rate) == float(int(rate)) and int(rate) in XR_REFRESH_RATES:
+		xr_refresh_rate = int(rate)
+	elif rate != null:
+		push_warning("Ignoring invalid saved XR refresh rate")
+	var spotlights = saved.get("xrSpotlights")
+	if spotlights is bool:
+		xr_spotlights = spotlights
+	elif spotlights != null:
+		push_warning("Ignoring invalid saved XR spotlights setting")
 
 
 func _ready() -> void:
-	_parse_cmdline()
+	if not _parse_cmdline():
+		set_process(false)
+		get_tree().quit(2)
+		return
+	load_xr_graphics_options(storage_get(GAME_OPTS_KEY))
 	_setup_scene()
 	Materials.texture_manager = texture_manager
 	ui.show_menu_view("main")
@@ -179,7 +252,45 @@ func _ready() -> void:
 	call_deferred("_init_game")
 
 
-func _parse_cmdline() -> void:
+static func parse_performance_options(args: PackedStringArray) -> Dictionary:
+	var options := {"enabled": "--perf-test" in args, "disable": "", "render_scale": XRRig.RENDER_SCALE, "error": ""}
+	var seen := {}
+	for arg in args:
+		if not arg.begins_with("--perf-"):
+			continue
+		var key := arg.get_slice("=", 0)
+		if seen.has(key):
+			options.error = "Duplicate performance argument: " + key
+			return options
+		seen[key] = true
+		if arg == "--perf-test":
+			continue
+		if not options.enabled:
+			options.error = "Performance overrides require --perf-test"
+			return options
+		if key == "--perf-disable":
+			var value := arg.trim_prefix("--perf-disable=")
+			if value not in ["lamp-lights", "dynamic-lights", "glare", "normal-maps"]:
+				options.error = "--perf-disable must be lamp-lights, dynamic-lights, glare, or normal-maps"
+				return options
+			options.disable = value
+		elif key == "--perf-scale":
+			var value := arg.trim_prefix("--perf-scale=")
+			if not value.is_valid_float() or float(value) not in [1.0, 1.1, 1.25]:
+				options.error = "--perf-scale must be 1.0, 1.1, or 1.25"
+				return options
+			options.render_scale = float(value)
+		else:
+			options.error = "Unknown performance argument: " + arg
+			return options
+	return options
+
+
+func _parse_cmdline() -> bool:
+	performance_options = parse_performance_options(OS.get_cmdline_user_args())
+	if performance_options.error != "":
+		push_error(performance_options.error)
+		return false
 	for arg in OS.get_cmdline_user_args():
 		if arg == "--autostart":
 			_auto_start = true
@@ -204,6 +315,12 @@ func _parse_cmdline() -> void:
 			_test_level_path = CUSTOM_MAP_PATH
 		elif arg.begins_with("--test-level="):
 			_test_level_path = "tests/levels/%s.map" % arg.substr(13)
+	if performance_options.enabled:
+		if _test_level_path == "":
+			_test_level_path = "tests/levels/cathedral.map"
+		print("Quest performance test: %s; level=%s; saved runs/options are neither read nor written" %
+			[JSON.stringify(performance_options), _test_level_path])
+	return true
 
 
 func _setup_scene() -> void:
@@ -252,11 +369,20 @@ func _setup_scene() -> void:
 	# In VR the camera above stays the player body/head proxy; the rig renders from the tracked head.
 	xr_rig = XRRig.try_create(self)
 	if xr_rig != null:
+		xr_rig.render_scale = performance_options.render_scale if performance_options.enabled else selected_xr_resolution()
+		xr_rig.refresh_rate = float(selected_xr_refresh_rate())
+		if not xr_rig.simulated and not xr_rig.webxr:
+			get_viewport().msaa_3d = selected_xr_msaa()
 		add_child(xr_rig)
 		camera.current = false
 
 	fx = Effects.new()
 	fx.name = "Effects"
+	if xr_rig != null and not xr_rig.simulated and not xr_rig.webxr:
+		fx.render_spotlights = selected_xr_spotlights()
+	fx.render_lamp_lights = performance_options.disable != "lamp-lights"
+	fx.render_dynamic_lights = performance_options.disable != "dynamic-lights"
+	fx.render_lamp_glares = performance_options.disable != "glare"
 	add_child(fx)
 	audio = AudioManager.new()
 	audio.name = "Audio"
@@ -367,7 +493,8 @@ func _webxr_failed(message: String) -> void:
 
 func _exit_tree() -> void:
 	_finish_background_save()
-	clear_current_world()
+	if world_root != null:
+		clear_current_world()
 	TDSModel.clear_cache()
 	MD2Model.clear_cache()
 	Materials.clear_caches()
@@ -391,6 +518,8 @@ static func _storage_path(key: String) -> String:
 
 
 func storage_get(key: String) -> Variant:
+	if performance_options.enabled:
+		return null
 	_finish_background_save()
 	var f := FileAccess.open(_storage_path(key), FileAccess.READ)
 	if f == null:
@@ -400,6 +529,8 @@ func storage_get(key: String) -> Variant:
 
 
 func storage_set(key: String, value: Variant) -> void:
+	if performance_options.enabled:
+		return
 	_finish_background_save()
 	_write_storage(key, value)
 
@@ -665,6 +796,7 @@ func set_dungeon_depth(depth: int) -> void:
 
 
 func set_normal_maps_enabled(enabled: bool) -> void:
+	enabled = enabled and performance_options.disable != "normal-maps"
 	normal_maps_enabled = enabled
 	Materials.set_normal_maps_enabled(enabled)
 	ui.set_toggle_info("normalmap", enabled)
@@ -694,6 +826,11 @@ func saved_game_options() -> Dictionary:
 		"controllerInvertY": gamepad.invert_y,
 		"controllerSens": gamepad.sensitivity,
 		"showHud": ui.is_hud_visible(),
+		"xrGraphicsAuto": xr_graphics_auto,
+		"xrResolutionScale": xr_resolution_scale,
+		"xrMsaa": xr_msaa,
+		"xrRefreshRate": xr_refresh_rate,
+		"xrSpotlights": xr_spotlights,
 	}
 
 
@@ -774,7 +911,7 @@ static func _to_base36(v: int) -> String:
 
 func save_current_run(background: bool = false) -> void:
 	# Never save before the saved world has been restored or while a level is being built.
-	if not world_ready or level_loading or level_load_in_flight or _test_level_path != "":
+	if not world_ready or level_loading or level_load_in_flight or _test_level_path != "" or performance_options.enabled:
 		return
 	var pos := camera.position
 	if not (is_finite(pos.x) and is_finite(pos.y) and is_finite(pos.z)):

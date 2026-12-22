@@ -5,6 +5,16 @@ var _failures := 0
 var _passes := 0
 
 
+class FakeRefreshXR:
+	var rates: Array = []
+	var display_refresh_rate := 72.0
+	var render_target_size_multiplier := 0.85
+	func get_available_display_refresh_rates() -> Array:
+		return rates
+	func get_render_target_size() -> Vector2:
+		return Vector2(100, 100)
+
+
 func check(cond: bool, msg: String) -> void:
 	if cond:
 		_passes += 1
@@ -39,6 +49,9 @@ func _run_tests() -> void:
 	await _monster_personality_tests()
 	_monster_fixture_cleanup_tests()
 	_effect_pool_tests()
+	_performance_comparison_tests()
+	_xr_graphics_option_tests()
+	_spotlight_option_tests()
 	_minimap_index_tests()
 	await _xr_swing_tests()
 	await _webxr_ui_transition_test()
@@ -56,12 +69,185 @@ func _run_tests() -> void:
 	quit(1 if _failures > 0 else 0)
 
 
+func _performance_comparison_tests() -> void:
+	print("\n--- Performance comparisons ---")
+	for args in [
+		["--perf-disable=glare"], ["--perf-scale=1.0"],
+		["--perf-test", "--perf-disable=all"], ["--perf-test", "--perf-scale=nan"],
+		["--perf-test", "--perf-scale=0"], ["--perf-test", "--perf-scale=1.2"],
+		["--perf-test", "--perf-unknown"], ["--perf-test", "--perf-scale=1.0", "--perf-scale=1.1"],
+		["--perf-test", "--perf-disable=glare", "--perf-disable=lamp-lights"],
+	]:
+		check(Game.parse_performance_options(PackedStringArray(args)).error != "",
+			"rejects invalid diagnostic arguments: %s" % str(args))
+	var options := Game.parse_performance_options(PackedStringArray(["--autostart", "--perf-scale=1.1", "--perf-test"]))
+	check(options.error == "" and options.enabled and is_equal_approx(options.render_scale, 1.1),
+		"performance opt-in is order-independent and accepts a supported render scale")
+
+	for disabled in ["", "lamp-lights", "dynamic-lights", "glare"]:
+		var fx := Effects.new()
+		fx.render_lamp_lights = disabled != "lamp-lights"
+		fx.render_dynamic_lights = disabled != "dynamic-lights"
+		fx.render_lamp_glares = disabled != "glare"
+		root.add_child(fx)
+		var src := Parsers.LightSource.new()
+		src.pos = Vector3(0, 160, 0)
+		src.color = Vector3(14, 7, 0)
+		fx.register_lamp(src)
+		fx.update_lighting(0.0, 0.1, Vector3.ZERO)
+		var lamp: Effects.Lamp = fx.lamps[0]
+		check(lamp.slot != null and lamp.slot.light.visible == (disabled != "lamp-lights")
+			and lamp.slot.light.light_energy > 0.0,
+			"%s: lamp render comparison retains selection/flicker/fade simulation" % disabled)
+		check((fx._halo_mm.visible_instance_count > 0) == (disabled != "glare")
+			and fx._core_mm.visible_instance_count == fx._halo_mm.visible_instance_count,
+			"%s: glare submission is independent of lamp lighting" % disabled)
+		var slot := fx.acquire_dynamic_light(0xff6600, 1000, 200)
+		check(slot != null and slot.busy and slot.light.visible == (disabled != "dynamic-lights"),
+			"%s: dynamic comparison retains pool acquisition" % disabled)
+		fx.set_dynamic_intensity(slot, 500)
+		fx.release_dynamic_light(slot)
+		check(not slot.busy and not slot.light.visible and slot.light.light_energy == 0.0,
+			"%s: dynamic pool updates and release still work" % disabled)
+		fx.clear_lamps()
+		fx.free()
+
+	var game := Game.new()
+	game.performance_options = Game.parse_performance_options(PackedStringArray(["--perf-test", "--perf-disable=normal-maps"]))
+	game.ui = GameUI.new()
+	root.add_child(game.ui)
+	game.set_normal_maps_enabled(true)
+	check(not game.normal_maps_enabled, "normal-map comparison survives attempts to re-enable the option")
+	var key := "quest_perf_test_%d" % Time.get_ticks_usec()
+	var path := Game._storage_path(key)
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	check(file != null, "create a temporary diagnostic storage isolation sentinel")
+	if file != null:
+		file.store_string("123")
+		file.close()
+		game.storage_set(key, 456)
+		check(game.storage_get(key) == null and FileAccess.get_file_as_string(path) == "123",
+			"diagnostics neither read existing storage nor overwrite it")
+		check(DirAccess.remove_absolute(path) == OK, "remove diagnostic storage isolation sentinel")
+	game.world_ready = true
+	game.save_current_run(true)
+	check(game._save_task == -1, "diagnostics never launch a background run save")
+	game.ui.free()
+	game.free()
+	Materials.set_normal_maps_enabled(true)
+
+
+func _xr_graphics_option_tests() -> void:
+	print("\n--- XR graphics options ---")
+	for model in ["Quest 2", "Quest Pro", "Meta Quest 2", "Meta Quest Pro", "  META QUEST 2  ", "unknown"]:
+		check(is_equal_approx(Game.default_xr_resolution(model), 0.85) and Game.default_xr_msaa(model) == Viewport.MSAA_2X
+			and Game.default_xr_refresh_rate(model) == 72, "%s defaults to 0.85x, 2x MSAA and 72 Hz" % model)
+	for model in ["Quest 3", "Quest 3S", "Meta Quest 3", "Meta Quest 3S", "  META QUEST 3S  "]:
+		check(is_equal_approx(Game.default_xr_resolution(model), 0.85) and Game.default_xr_msaa(model) == Viewport.MSAA_2X
+			and Game.default_xr_refresh_rate(model) == 90, "%s defaults to 0.85x, 2x MSAA and 90 Hz" % model)
+	var game := Game.new()
+	check(not game.selected_xr_spotlights(), "auto defaults spotlights and glow off")
+	game.load_xr_graphics_options({"xrGraphicsAuto": false, "xrSpotlights": true})
+	check(game.selected_xr_spotlights(), "manual spotlights preference loads")
+	game.load_xr_graphics_options({"xrSpotlights": 1})
+	check(game.xr_spotlights, "invalid saved spotlights preference is rejected")
+	game.load_xr_graphics_options({"xrResolutionAuto": false, "xrResolutionScale": 1.15, "xrMsaa": 2, "xrRefreshRate": 80})
+	check(not game.xr_graphics_auto and is_equal_approx(game.selected_xr_resolution(), 1.15)
+		and game.selected_xr_msaa() == Viewport.MSAA_4X and game.selected_xr_refresh_rate() == 80,
+		"manual resolution, MSAA and refresh rate are restored")
+	game.load_xr_graphics_options({"xrGraphicsAuto": true, "xrResolutionAuto": false})
+	check(game.xr_graphics_auto and is_equal_approx(game.selected_xr_resolution(), Game.default_xr_resolution(OS.get_model_name()))
+		and game.selected_xr_msaa() == Game.default_xr_msaa(OS.get_model_name())
+		and game.selected_xr_refresh_rate() == Game.default_xr_refresh_rate(OS.get_model_name())
+		and is_equal_approx(game.xr_resolution_scale, 1.15) and game.xr_msaa == Viewport.MSAA_4X and game.xr_refresh_rate == 80,
+		"auto selects all defaults while preserving manual settings")
+	var rig := XRRig.new()
+	var xr := FakeRefreshXR.new()
+	rig.refresh_rate = 96.0
+	xr.rates = [72.0, 90.0, 120.0]
+	rig._apply_refresh_rate(xr)
+	check(xr.display_refresh_rate == 90.0, "unsupported refresh selects highest supported rate below requested")
+	rig.refresh_rate = 72.0
+	xr.rates = [80.0, 90.0]
+	rig._apply_refresh_rate(xr)
+	check(xr.display_refresh_rate == 90.0, "no lower rate keeps runtime refresh")
+	rig.free()
+	game.load_xr_graphics_options({"xrResolutionScale": 3.0, "xrMsaa": 9, "xrRefreshRate": 73})
+	check(is_equal_approx(game.xr_resolution_scale, 1.15) and game.xr_msaa == Viewport.MSAA_4X and game.xr_refresh_rate == 80,
+		"invalid saved graphics values are rejected")
+	game.audio = AudioManager.new()
+	game.gamepad = GamepadInput.new()
+	game.ui = GameUI.new()
+	game.ui.game = game
+	root.add_child(game.ui)
+	game.performance_options.enabled = true
+	game.ui.sync_options()
+	check(game.ui._xr_spotlights.disabled and not game.ui._xr_spotlights.button_pressed
+		and game.xr_spotlights, "auto locks spotlights off while preserving manual choice")
+	check(not game.ui._xr_scale.editable and not game.ui._xr_msaa.editable and not game.ui._xr_refresh.editable
+		and is_equal_approx(game.ui._xr_scale.value, Game.default_xr_resolution(OS.get_model_name()))
+		and int(game.ui._xr_msaa.value) == Game.default_xr_msaa(OS.get_model_name())
+		and Game.XR_REFRESH_RATES[int(game.ui._xr_refresh.value)] == Game.default_xr_refresh_rate(OS.get_model_name()),
+		"auto displays and locks all defaults")
+	game.ui._xr_auto.button_pressed = false
+	check(not game.ui._xr_spotlights.disabled and game.ui._xr_spotlights.button_pressed,
+		"manual mode restores spotlights toggle")
+	game.ui._xr_spotlights.button_pressed = false
+	check(not game.xr_spotlights, "spotlights toggle saves manual off")
+	game.ui._xr_spotlights.button_pressed = true
+	check(game.ui._xr_scale.editable and game.ui._xr_msaa.editable and game.ui._xr_refresh.editable
+		and is_equal_approx(game.ui._xr_scale.value, 1.15) and int(game.ui._xr_msaa.value) == Viewport.MSAA_4X
+		and Game.XR_REFRESH_RATES[int(game.ui._xr_refresh.value)] == 80,
+		"switching to manual restores and unlocks all settings")
+	game.ui._xr_refresh.value = Game.XR_REFRESH_RATES.find(96)
+	check(game.xr_refresh_rate == 96, "manual refresh slider updates saved setting")
+	game.ui._xr_auto.button_pressed = true
+	var saved := game.saved_game_options()
+	var restored := Game.new()
+	restored.load_xr_graphics_options(saved)
+	check(restored.xr_spotlights and not restored.selected_xr_spotlights(),
+		"auto and manual spotlights preference survive serialization")
+	check(restored.xr_graphics_auto and is_equal_approx(restored.xr_resolution_scale, 1.15)
+		and restored.xr_msaa == Viewport.MSAA_4X and restored.selected_xr_msaa() == Game.default_xr_msaa(OS.get_model_name())
+		and restored.xr_refresh_rate == 96,
+		"auto and retained manual settings survive an options serialization round trip")
+	restored.free()
+	game.ui.free()
+	game.audio.free()
+	game.gamepad.free()
+	game.free()
+
+
+func _spotlight_option_tests() -> void:
+	for enabled in [false, true]:
+		var fx := Effects.new()
+		fx.render_spotlights = enabled
+		root.add_child(fx)
+		for type in ["flicker", "spotlight"]:
+			var src := Parsers.LightSource.new()
+			src.type = type
+			src.pos = Vector3(0, 160, 0)
+			src.color = Vector3(14, 7, 0)
+			fx.register_lamp(src)
+		fx.update_lighting(0.0, 0.1, Vector3.ZERO)
+		var point: Effects.Lamp = fx.lamps[0]
+		var spot: Effects.Lamp = fx.lamps[1]
+		check(point.slot != null and point.slot.light.visible, "spotlights option preserves point lights")
+		check((spot.slot != null) == enabled, "spotlights option controls spotlight selection")
+		check(fx._halo_mm.visible_instance_count == (2 if enabled else 1)
+			and fx._core_mm.visible_instance_count == fx._halo_mm.visible_instance_count,
+			"spotlights option controls both spotlight glow batches")
+		var dynamic := fx.acquire_dynamic_light(0xffffff, 1000, 200)
+		check(dynamic != null and dynamic.light.visible, "spotlights option preserves dynamic lights")
+		fx.free()
+
+
 func _sky_option_test() -> void:
 	print("\n--- Sky option ---")
 	var game := Game.new()
 	game.environment = Environment.new()
 	game.environment.background_mode = Environment.BG_COLOR
-	check(game.sky_enabled, "sky is on by default")
+	check(not game.sky_enabled, "sky is off by default")
 	game.set_sky_enabled(true)
 	check(game.environment.background_mode == Environment.BG_SKY and game.environment.sky != null,
 		"turning the sky on shows the SpaceSky backdrop")
