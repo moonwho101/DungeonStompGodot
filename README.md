@@ -3,7 +3,7 @@
 # ⚔️ DUNGEON STOMP ⚔️
 
 ### Swing a sword. Hurl a fireball. Hear the monster before you see it.
-**A first-person VR dungeon crawler for your browser, Meta Quest 3, and PC.**
+**A first-person VR dungeon crawler for your browser, Meta Quest, and PC.**
 
 ## 🔥 [▶ PLAY NOW IN WEBXR — FREE, IN YOUR BROWSER](https://moonwho101.github.io/DungeonStompGodot/) 🔥
 
@@ -28,7 +28,7 @@
 
 > *You hear a sorcerer muttering around the corner. A goblin's cackle echoes from the left, exactly where it's standing. You raise your hand and ready a Fireball for the far end of the hall... or close the distance and swing.*
 
-**Dungeon Stomp** is [Mark Longo](https://github.com/moonwho101)'s first-person dungeon crawler, first written in C++ and DirectX 7 in 2001 and rebuilt from the ground up in **Godot 4**. The classic monsters, maps, and sounds now share the dungeon with procedurally generated levels, monsters with personalities, 3D positional audio, and **a sword that follows your actual hand**.
+**Dungeon Stomp** is [Mark Longo](https://github.com/moonwho101)'s first-person dungeon crawler, first written in C++ and DirectX 7 in 2001 and rebuilt from the ground up in **Godot 4**. The classic monsters, maps, and sounds now share the dungeon with procedurally generated levels, monsters with personalities, 3D positional audio, and **a sword that follows your controller**. The project is currently version **1.0.3**.
 
 ---
 
@@ -60,7 +60,7 @@ Generator settings are saved as you change them. Enter a seed with the keyboard 
 
 The main menu shows the current dungeon's seed, including automatically chosen random seeds. Random generation chooses a new seed for each dungeon. Custom, bundled, and older saved maps without recorded seeds show **Unavailable**.
 
-**Repeatable seeds:** [the Python generator](tools/generate_dungeonNewObjects.py) and [the game generator](scripts/generator.gd) produce identical map content for the same seed, room count, starting coordinates, weapon-progression setting and dungeon depth. Seeds are text (including leading zeros and Unicode); numeric `0` is also a valid seed. Empty or omitted seeds remain random. Both generators use a local RNG, shared UTF-16 FNV-1a hashing, mulberry32, and the same shuffle, sampling and rounding rules, including quality-check retries. Python's old seeded output has changed; Godot's non-BMP Unicode seeds also now use the shared hash.
+**Repeatable seeds:** [the Python generator](tools/generate_dungeonNewObjects.py) and [the game generator](scripts/generator.gd) produce identical map content for the same seed, room count, starting coordinates, weapon-progression setting and dungeon depth. Seeds are text (including leading zeros and Unicode); numeric `0` is also a valid seed. Empty or omitted seeds remain random. Both generators use a local RNG, shared UTF-16 FNV-1a hashing, mulberry32, and the same shuffle, sampling and rounding rules, including quality-check retries. Changing the generator or its room definitions can change the result of a seed.
 
 To generate a matching map offline, run `python tools\generate_dungeonNewObjects.py --seed "my-seed" --count 225`. This overwrites `bin/level1.map`; it does not replace `bin/level99.map`.
 
@@ -103,6 +103,8 @@ Without a headset, the same page plays as a flat-screen game with keyboard and m
 ## 🥽 Meta Quest 3 — native APK
 
 For the full-fidelity standalone experience, **[install Dungeon Stomp from SideQuest](https://sidequestvr.com/app/64231/dungeon-stomp)**, or build and sideload the native Android version yourself. Look around with your head, move with the left stick, and turn with the right. **Your right controller is your weapon.** Equip a spell, and the same hand becomes your aim.
+
+The Android export declares Quest 2, Quest 3, Quest 3S and Quest Pro support. Quest 2 performance has not been established by the Quest 3 measurements below; it needs testing on an actual Quest 2.
 
 | Quest control | Action |
 |---|---|
@@ -176,16 +178,16 @@ If an OpenXR runtime and headset are active, Windows starts in **PCVR**. To forc
 | [scripts/game.gd](scripts/game.gd) | Main controller: world building, player, combat, items, saving, and the frame loop |
 | [scripts/monster.gd](scripts/monster.gd) | Monster AI states, personalities, spellcasting, and stats |
 | [scripts/generator.gd](scripts/generator.gd) | Seeded procedural dungeon generator using the same RNG as the browser edition |
-| [scripts/xr_rig.gd](scripts/xr_rig.gd) | OpenXR/WebXR rig, hand-tracked melee, and VR controls |
+| [scripts/xr_rig.gd](scripts/xr_rig.gd) | OpenXR/WebXR rig, controller-tracked melee, and VR controls |
 | [scripts/md2.gd](scripts/md2.gd) · [scripts/tds.gd](scripts/tds.gd) · [scripts/parsers.gd](scripts/parsers.gd) | Runtime loaders for Quake II MD2 models, 3D Studio props, and classic level data |
 | [scripts/effects.gd](scripts/effects.gd) · [scripts/materials.gd](scripts/materials.gd) | Dynamic lights, particles, blood, floating text, and PBR materials |
-| [scripts/audio.gd](scripts/audio.gd) | Positional sound effects and MIDI music |
+| [scripts/audio.gd](scripts/audio.gd) | Positional sound effects and MP3 music |
 | [scripts/ui.gd](scripts/ui.gd) · [scripts/minimap.gd](scripts/minimap.gd) | Menus, HUD, and radar minimap |
 | [scripts/gamepad.gd](scripts/gamepad.gd) · [scripts/collision.gd](scripts/collision.gd) | Gamepad input and world collision |
 | [addons/data_export/](addons/data_export/) | Packs raw game data into Android and Web PCKs |
 | [docs/](docs/) | Live WebXR build served by GitHub Pages |
-| [tests/](tests/) | Headless unit tests |
-| [tools/](tools/) | Python asset and level tooling |
+| [tests/](tests/) | Headless tests, visual fixtures, and recorded Quest performance captures |
+| [tools/](tools/) | Python asset, level, and Quest performance tooling |
 
 Repeated opaque, non-interactive 3DS props are instanced in spatial batches; pickups, openable containers, and transparent props remain independent.
 Particle and blood uploads grow and shrink with the live pools. The minimap uses spatial cells for nearby entities and the collision actor grid for moving monsters.
@@ -198,7 +200,7 @@ godot --headless --xr-mode off --path . -s res://tests/test_runner.gd
 
 `--xr-mode off` keeps the headless run from waiting on an XR runtime.
 
-Run the Python generator tests with `python -m unittest discover -s tests -p test_generator.py`.
+Run the Python tests with `python -m unittest discover -s tests -p "test_*.py"`, or run just the generator tests with `python -m unittest discover -s tests -p test_generator.py`.
 For byte-for-byte Python/Godot parity checks, put `godot` on `PATH` or set `$env:GODOT_BIN` to the Godot console executable before running that command. Without it, only the cross-language comparison is skipped. Tests write generated maps into temporary directories, not the bundled level.
 
 ### Quest performance comparisons
@@ -206,10 +208,16 @@ For byte-for-byte Python/Godot parity checks, put `godot` on `PATH` or set `$env
 Use **OVR Metrics Tool on the headset**, not desktop or simulated-XR FPS. The current
 [Meta performance requirement](https://developers.meta.com/horizon/resources/vrc-quest-performance-1/)
 requires sustained rendering at least 60 FPS and an interactive refresh rate of at least 72 Hz.
-Auto requests 90 Hz on Quest 3/3S and 72 Hz on Quest 2/Pro and other devices. A recent Quest 3 test used
-0.85× render scale (1428 × 1496 per eye) at 90 Hz (11.11 ms per display frame).
-A 65–72 FPS app average at 90 Hz still means missed display frames; measure sustained
-performance on the headset rather than treating an average as a store pass.
+Auto requests 90 Hz on Quest 3/3S and 72 Hz on Quest 2/Pro and other devices. In a
+[recorded Quest 3 session](tests/performance/quest3-20261216-215155-summary.md), 26m 19s
+at 90 Hz and 0.85× scale (1428 × 1496 per eye) averaged 89.44 app FPS, with one
+one-second sample below 60 FPS. This is a historical run, not a guarantee for the current
+build, another route, or another headset. Even FPS above 60 can miss display frames at
+90 Hz; measure sustained performance on the headset rather than treating an average as a store pass.
+
+Lowering Quest 3 CPU/GPU levels via ADB is only an approximation, not Quest 2 emulation.
+Debug property values alone do not prove that the runtime honored them: record actual
+CPU/GPU levels and frequencies alongside frame timings, and validate on Quest 2 hardware.
 
 The opt-in `--perf-test` launch flag defaults to the cathedral fixture, ignores saved
 runs/options, and blocks writes to game storage for that session. Without it, all release
@@ -254,7 +262,10 @@ An average or a desktop benchmark does not establish a store pass.
 
 After a recorded session, `python tools/quest_perf_capture.py` pulls the newest OVR Metrics
 CSV over ADB into `tests/performance/` and writes a Markdown summary compared with the
-previous capture (`--list`, `--capture <YYYYMMDD_HHMMSS>`, `--csv <file>`; see `--help`).
+previous local capture (`--list`, `--capture <YYYYMMDD_HHMMSS>`, `--csv <file>`;
+`--serial <device>` selects a headset). Existing CSVs and summaries are not overwritten
+unless `--force` is supplied; see `--help` for comparison and output options. Capture gaps
+can distort time-weighted results, so check the largest inter-sample gap in the summary.
 
 ### Test levels
 
