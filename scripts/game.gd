@@ -208,8 +208,12 @@ func selected_xr_refresh_rate() -> int:
 	return default_xr_refresh_rate(OS.get_model_name()) if xr_graphics_auto else xr_refresh_rate
 
 
+static func default_xr_spotlights(model: String) -> bool:
+	return _is_quest_3(model)
+
+
 func selected_xr_spotlights() -> bool:
-	return false if xr_graphics_auto else xr_spotlights
+	return default_xr_spotlights(OS.get_model_name()) if xr_graphics_auto else xr_spotlights
 
 
 func load_xr_graphics_options(saved: Variant) -> void:
