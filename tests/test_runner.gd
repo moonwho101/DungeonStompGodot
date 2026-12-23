@@ -142,11 +142,16 @@ func _xr_graphics_option_tests() -> void:
 	for model in ["Quest 2", "Quest Pro", "Meta Quest 2", "Meta Quest Pro", "  META QUEST 2  ", "unknown"]:
 		check(is_equal_approx(Game.default_xr_resolution(model), 0.85) and Game.default_xr_msaa(model) == Viewport.MSAA_2X
 			and Game.default_xr_refresh_rate(model) == 72, "%s defaults to 0.85x, 2x MSAA and 72 Hz" % model)
+		check(not Game.default_xr_spotlights(model), "%s defaults spotlights and glow off" % model)
 	for model in ["Quest 3", "Quest 3S", "Meta Quest 3", "Meta Quest 3S", "  META QUEST 3S  "]:
-		check(is_equal_approx(Game.default_xr_resolution(model), 0.85) and Game.default_xr_msaa(model) == Viewport.MSAA_2X
-			and Game.default_xr_refresh_rate(model) == 90, "%s defaults to 0.85x, 2x MSAA and 90 Hz" % model)
+		check(is_equal_approx(Game.default_xr_resolution(model), 1.0) and Game.default_xr_msaa(model) == Viewport.MSAA_2X
+			and Game.default_xr_refresh_rate(model) == 90, "%s defaults to 1.0x, 2x MSAA and 90 Hz" % model)
+		check(not Game.default_xr_spotlights(model), "%s defaults spotlights and glow off" % model)
 	var game := Game.new()
-	check(not game.selected_xr_spotlights(), "auto defaults spotlights and glow off")
+	check(game.selected_xr_spotlights() == Game.default_xr_spotlights(OS.get_model_name()),
+		"auto selects the device's spotlights default")
+	game.load_xr_graphics_options({"xrGraphicsAuto": false, "xrSpotlights": false})
+	check(not game.selected_xr_spotlights(), "manual spotlights off preference loads")
 	game.load_xr_graphics_options({"xrGraphicsAuto": false, "xrSpotlights": true})
 	check(game.selected_xr_spotlights(), "manual spotlights preference loads")
 	game.load_xr_graphics_options({"xrSpotlights": 1})
@@ -182,8 +187,9 @@ func _xr_graphics_option_tests() -> void:
 	root.add_child(game.ui)
 	game.performance_options.enabled = true
 	game.ui.sync_options()
-	check(game.ui._xr_spotlights.disabled and not game.ui._xr_spotlights.button_pressed
-		and game.xr_spotlights, "auto locks spotlights off while preserving manual choice")
+	check(game.ui._xr_spotlights.disabled
+		and game.ui._xr_spotlights.button_pressed == Game.default_xr_spotlights(OS.get_model_name())
+		and game.xr_spotlights, "auto locks the spotlights default while preserving manual choice")
 	check(not game.ui._xr_scale.editable and not game.ui._xr_msaa.editable and not game.ui._xr_refresh.editable
 		and is_equal_approx(game.ui._xr_scale.value, Game.default_xr_resolution(OS.get_model_name()))
 		and int(game.ui._xr_msaa.value) == Game.default_xr_msaa(OS.get_model_name())
@@ -205,7 +211,7 @@ func _xr_graphics_option_tests() -> void:
 	var saved := game.saved_game_options()
 	var restored := Game.new()
 	restored.load_xr_graphics_options(saved)
-	check(restored.xr_spotlights and not restored.selected_xr_spotlights(),
+	check(restored.xr_spotlights and restored.selected_xr_spotlights() == Game.default_xr_spotlights(OS.get_model_name()),
 		"auto and manual spotlights preference survive serialization")
 	check(restored.xr_graphics_auto and is_equal_approx(restored.xr_resolution_scale, 1.15)
 		and restored.xr_msaa == Viewport.MSAA_4X and restored.selected_xr_msaa() == Game.default_xr_msaa(OS.get_model_name())
@@ -247,8 +253,8 @@ func _sky_option_test() -> void:
 	var game := Game.new()
 	game.environment = Environment.new()
 	game.environment.background_mode = Environment.BG_COLOR
-	check(not game.sky_enabled, "sky is off by default")
-	game.set_sky_enabled(true)
+	check(game.sky_enabled, "sky is on by default")
+	game.set_sky_enabled(game.sky_enabled)
 	check(game.environment.background_mode == Environment.BG_SKY and game.environment.sky != null,
 		"turning the sky on shows the SpaceSky backdrop")
 	game.set_sky_enabled(false)

@@ -129,9 +129,9 @@ Launch **Dungeon Stomp** from **Unknown Sources**. After installation, it needs 
 
 - **Package:** A Gradle-built `arm64-v8a` APK with XR mode enabled.
 - **Rendering:** Godot's Mobile renderer (Vulkan). The [OpenXR rig](scripts/xr_rig.gd) enables dynamic foveation and requests the chosen refresh rate.
-- **VR graphics options:** Options → VR Graphics Auto selects 0.85× resolution and 2× MSAA on all headsets, with 90 Hz for Quest 3/3S and 72 Hz for Quest 2/Pro and other devices. Turn Auto off for manual 0.70×–1.25× resolution, Off/2×/4× MSAA, and 72/80/90/96/100/120 Hz. If a rate is unavailable, OpenXR requests the fastest supported rate below it, or keeps the runtime rate if none is lower. Manual choices are retained when Auto is enabled. Restart to apply changes. Higher values can reduce FPS; these defaults need headset testing and do not guarantee performance. Native OpenXR only; desktop and WebXR are unaffected.
-- **Sky:** Off by default; enable it in Options. Existing saved preferences are preserved.
-- **Spotlights:** VR Graphics Auto disables spotlights and their halo/core glow on every native headset. Turn Auto off to enable “Spotlights and Glow”; the manual choice is saved. Restart to apply. Point lights, combat lights, desktop and WebXR are unchanged.
+- **VR graphics options:** Options → VR Graphics Auto selects 1.0× resolution on Quest 3/3S and 0.85× on other headsets, with 2× MSAA and 90 Hz for Quest 3/3S or 72 Hz for Quest 2/Pro and other devices. Turn Auto off for manual 0.70×–1.25× resolution, Off/2×/4× MSAA, and 72/80/90/96/100/120 Hz. If a rate is unavailable, OpenXR requests the fastest supported rate below it, or keeps the runtime rate if none is lower. Manual choices are retained when Auto is enabled. Restart to apply changes. Higher values can reduce FPS; these defaults need headset testing and do not guarantee performance. Native OpenXR only; desktop and WebXR are unaffected.
+- **Sky:** On by default; toggle it in Options. Existing saved preferences are preserved.
+- **Spotlights:** VR Graphics Auto disables spotlights and their halo/core glow on all headsets. Turn Auto off to change “Spotlights and Glow”; the manual choice is saved. Restart to apply. Point lights, combat lights, desktop and WebXR are unchanged.
 - **Tracking:** One tracked meter maps to 60 dungeon units. Swing speed is measured relative to your head, so walking forward with a still sword doesn't count as a swing. Each swing can hit a given monster only once.
 - **Data:** The [data export plugin](addons/data_export/plugin.gd) packs `Assets/`, `bin/`, `Sounds/`, and `Midi/` into the APK, so there's nothing extra to copy to the headset.
 
@@ -218,6 +218,27 @@ build, another route, or another headset. Even FPS above 60 can miss display fra
 Lowering Quest 3 CPU/GPU levels via ADB is only an approximation, not Quest 2 emulation.
 Debug property values alone do not prove that the runtime honored them: record actual
 CPU/GPU levels and frequencies alongside frame timings, and validate on Quest 2 hardware.
+
+For a rough lower-power comparison on Quest 3, connect an authorized headset over USB or
+wireless ADB, launch the APK, and run in PowerShell from the repository root:
+
+```powershell
+.\tools\quest_throttle.ps1
+.\tools\quest_throttle.ps1 -c  # reset the settings after testing
+```
+
+The script sets CPU/GPU levels to `2`, texture width/height to `1440`/`1584`, and
+dynamic/fixed foveation to `0`/`3`. `-c` sets CPU/GPU levels to `-1`,
+texture width/height to `0`/`0`, and dynamic/fixed foveation to `1`/`0`;
+it does **not** restore previous custom values.
+If multiple devices are connected, add `-Serial <adb-serial>` (see `adb devices`);
+if ADB is not on PATH, add `-AdbPath C:\platform-tools\adb.exe`.
+Successful commands do not establish that the runtime honored the requests or that clocks
+are locked. Check actual settings, clocks and timings with OVR Metrics. Quest 3 hardware and its
+automatic graphics settings differ from Quest 2, so this is not Quest 2 emulation or a
+substitute for testing on a Quest 2. For a closer comparison, disable VR Graphics Auto,
+select 0.85× resolution, 2× MSAA and 72 Hz, and disable spotlights; restart to apply.
+These settings still use the Quest 3's eye-buffer size and hardware.
 
 The opt-in `--perf-test` launch flag defaults to the cathedral fixture, ignores saved
 runs/options, and blocks writes to game storage for that session. Without it, all release
