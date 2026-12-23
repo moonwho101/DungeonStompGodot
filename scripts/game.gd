@@ -182,7 +182,7 @@ static func _is_quest_3(model: String) -> bool:
 
 static func default_xr_resolution(model: String) -> float:
 	if _is_quest_3(model):
-		return 0.90
+		return 1.0
 	return 0.85
 
 
@@ -208,8 +208,8 @@ func selected_xr_refresh_rate() -> int:
 	return default_xr_refresh_rate(OS.get_model_name()) if xr_graphics_auto else xr_refresh_rate
 
 
-static func default_xr_spotlights(model: String) -> bool:
-	return _is_quest_3(model)
+static func default_xr_spotlights(_model: String) -> bool:
+	return false
 
 
 func selected_xr_spotlights() -> bool:

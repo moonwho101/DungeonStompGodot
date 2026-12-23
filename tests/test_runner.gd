@@ -144,9 +144,9 @@ func _xr_graphics_option_tests() -> void:
 			and Game.default_xr_refresh_rate(model) == 72, "%s defaults to 0.85x, 2x MSAA and 72 Hz" % model)
 		check(not Game.default_xr_spotlights(model), "%s defaults spotlights and glow off" % model)
 	for model in ["Quest 3", "Quest 3S", "Meta Quest 3", "Meta Quest 3S", "  META QUEST 3S  "]:
-		check(is_equal_approx(Game.default_xr_resolution(model), 0.90) and Game.default_xr_msaa(model) == Viewport.MSAA_2X
-			and Game.default_xr_refresh_rate(model) == 90, "%s defaults to 0.90x, 2x MSAA and 90 Hz" % model)
-		check(Game.default_xr_spotlights(model), "%s defaults spotlights and glow on" % model)
+		check(is_equal_approx(Game.default_xr_resolution(model), 1.0) and Game.default_xr_msaa(model) == Viewport.MSAA_2X
+			and Game.default_xr_refresh_rate(model) == 90, "%s defaults to 1.0x, 2x MSAA and 90 Hz" % model)
+		check(not Game.default_xr_spotlights(model), "%s defaults spotlights and glow off" % model)
 	var game := Game.new()
 	check(game.selected_xr_spotlights() == Game.default_xr_spotlights(OS.get_model_name()),
 		"auto selects the device's spotlights default")
