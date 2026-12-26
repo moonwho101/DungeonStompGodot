@@ -3,17 +3,22 @@
 # ⚔️ DUNGEON STOMP ⚔️
 
 ### Swing a sword. Hurl a fireball. Hear the monster before you see it.
-**A first-person VR dungeon crawler for your browser, Meta Quest, and PC.**
+**The Godot 4 edition of the first-person VR dungeon crawler for your browser, Meta Quest, and PC.**
 
 ## 🔥 [▶ PLAY NOW IN WEBXR — FREE, IN YOUR BROWSER](https://moonwho101.github.io/DungeonStompGodot/) 🔥
 
 **No download. No sideloading. No account.** Open the link in **Meta Quest Browser**, press **Enter VR**, and descend.
 
+### 🥽 [**GET DUNGEON STOMP ON THE META HORIZON STORE**](https://www.meta.com/experiences/dungeon-stomp/1509871762208034/)
+
 ### 🥽 [Now available on SideQuest for Meta Quest](https://sidequestvr.com/app/64231/dungeon-stomp)
 
-### 🧊 [Also play the Three.js version in your browser](https://moonwho101.github.io/DungeonStompThreejs/) · [source code](https://github.com/moonwho101/DungeonStompThreejs)
+### 🎮 [Play Dungeon Stomp VR on itch.io](https://moonwho101.itch.io/dungeon-stomp-vr)
+
+<p><a href="https://www.nxtwebxr.com/games/dungeon-stomp-vr/"><img src="https://www.nxtwebxr.com/badge.svg" width="232" height="52" alt="Featured on NXT/WebXR" style="border: 0px; cursor: pointer; max-width: 100%; height: auto !important; vertical-align: middle;"></a></p>
 
 [![Play WebXR](https://img.shields.io/badge/%E2%96%B6%20PLAY-WebXR%20in%20Browser-ff3b30?style=for-the-badge)](https://moonwho101.github.io/DungeonStompGodot/)
+[![Meta Horizon Store](https://img.shields.io/badge/Meta%20Horizon%20Store-Get%20Dungeon%20Stomp-0866ff?style=for-the-badge&logo=meta&logoColor=white)](https://www.meta.com/experiences/dungeon-stomp/1509871762208034/)
 [![SideQuest](https://img.shields.io/badge/SideQuest-Get%20it%20on%20Quest-ff6f00?style=for-the-badge&logo=meta&logoColor=white)](https://sidequestvr.com/app/64231/dungeon-stomp)
 [![Meta Quest 3](https://img.shields.io/badge/Meta%20Quest%203-Native%20APK-1c1e20?style=for-the-badge&logo=meta&logoColor=white)](#-meta-quest-3--native-apk)
 [![Windows](https://img.shields.io/badge/Windows-Desktop%20%2B%20PCVR-0078d4?style=for-the-badge&logo=windows&logoColor=white)](#-windows-desktop--pcvr)
@@ -28,7 +33,7 @@
 
 > *You hear a sorcerer muttering around the corner. A goblin's cackle echoes from the left, exactly where it's standing. You raise your hand and ready a Fireball for the far end of the hall... or close the distance and swing.*
 
-**Dungeon Stomp** is [Mark Longo](https://github.com/moonwho101)'s first-person dungeon crawler, first written in C++ and DirectX 7 in 2001 and rebuilt from the ground up in **Godot 4**. The classic monsters, maps, and sounds now share the dungeon with procedurally generated levels, monsters with personalities, 3D positional audio, and **a sword that follows your controller**. The project is currently version **1.0.3**.
+**Dungeon Stomp** is [Mark Longo](https://github.com/moonwho101)'s first-person dungeon crawler, first written in C++ and DirectX 7 in 2001 and rebuilt from the ground up in **Godot 4**. The classic monsters, maps, and sounds now share the dungeon with procedurally generated levels, monsters with personalities, 3D positional audio, and **a sword that follows your controller**. The project is currently version **1.0.4**.
 
 ---
 
@@ -41,7 +46,7 @@
 | 👹 **33 monster types** | Goblins, skeletons, mummies, wraiths, ogres, centaurs, hydras, necromancers, demonesses, dragons, and deeper-level creatures such as Slith, Xenoid, and Chickenman. |
 | 🧠 **Monsters with personalities** | Each monster has one of 8 temperaments: **Brute, Berserker, Coward, Cunning, Show-off, Pack Leader, Drowsy, and Vigilant**. A wounded coward runs. A pack leader brings friends. Spellcasters keep their distance and fire back. |
 | 🔮 **Steel and sorcery** | Ten melee weapons, from the starting Axe to the **Super Flame Sword**, plus four spells: **Magic Missile, Fireball, Lightning, and Healing**. |
-| 🎲 **Endless dungeons** | Seeded procedural generator: pick a seed and room count, or let it roll. The same seed builds the same dungeon every time. |
+| 🎲 **Endless dungeons** | Seeded procedural generator: pick a seed and room count, or let it roll. The same seed and settings reproduce the same dungeon. |
 | 🔊 **Hear them first** | Positional audio tells you where every growl, footstep, and spell is coming from. |
 | 📈 **RPG progression** | Loot chests and barrels, drink potions, collect goblets, scrolls, and spellbooks, earn XP, and level up for more max HP. |
 | 💾 **Pick up where you left off** | **Resume** restores your stats, gear, opened doors, looted chests, and slain monsters. |
@@ -102,9 +107,9 @@ Without a headset, the same page plays as a flat-screen game with keyboard and m
 
 ## 🥽 Meta Quest 3 — native APK
 
-For the full-fidelity standalone experience, **[install Dungeon Stomp from SideQuest](https://sidequestvr.com/app/64231/dungeon-stomp)**, or build and sideload the native Android version yourself. Look around with your head, move with the left stick, and turn with the right. **Your right controller is your weapon.** Equip a spell, and the same hand becomes your aim.
+For the full-fidelity standalone experience, **[get Dungeon Stomp from the Meta Horizon Store](https://www.meta.com/experiences/dungeon-stomp/1509871762208034/)** or **[install it from SideQuest](https://sidequestvr.com/app/64231/dungeon-stomp)**. You can also build and sideload the native Android version yourself. Look around with your head, move with the left stick, and turn with the right. **Your right controller is your weapon.** Equip a spell, and the same hand becomes your aim.
 
-The Android export declares Quest 2, Quest 3, Quest 3S and Quest Pro support. Quest 2 performance has not been established by the Quest 3 measurements below; it needs testing on an actual Quest 2.
+The Android export declares Quest 2, Quest 3, Quest 3S and Quest Pro support. [Quest 3 measurements](#quest-performance-comparisons) do not establish Quest 2 performance; testing on an actual Quest 2 is needed.
 
 | Quest control | Action |
 |---|---|
