@@ -9,7 +9,7 @@
 
 **No download. No sideloading. No account.** Open the link in **Meta Quest Browser**, press **Enter VR**, and descend.
 
-### 🥽 [**GET DUNGEON STOMP ON THE META HORIZON STORE**](https://www.meta.com/experiences/dungeon-stomp/1509871762208034/)
+### 🥽 [**GET DUNGEON STOMP IN THE META HORIZON STORE**](https://www.meta.com/experiences/dungeon-stomp/1509871762208034/)
 
 ### 🥽 [Now available on SideQuest for Meta Quest](https://sidequestvr.com/app/64231/dungeon-stomp)
 
