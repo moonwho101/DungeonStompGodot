@@ -2,8 +2,19 @@
 
 # ⚔️ DUNGEON STOMP ⚔️
 
+[![Play WebXR](https://img.shields.io/badge/%E2%96%B6%20PLAY-WebXR%20in%20Browser-ff3b30?style=for-the-badge)](https://moonwho101.github.io/DungeonStompGodot/)
+[![Meta Horizon Store](https://img.shields.io/badge/Meta%20Horizon%20Store-Get%20Dungeon%20Stomp-0866ff?style=for-the-badge&logo=meta&logoColor=white)](https://www.meta.com/experiences/dungeon-stomp/1509871762208034/)
+[![SideQuest](https://img.shields.io/badge/SideQuest-Get%20it%20on%20Quest-ff6f00?style=for-the-badge&logo=meta&logoColor=white)](https://sidequestvr.com/app/64231/dungeon-stomp)
+[![Meta Quest 3](https://img.shields.io/badge/Meta%20Quest%203-Native%20APK-1c1e20?style=for-the-badge&logo=meta&logoColor=white)](#-meta-quest-3--native-apk)
+[![Windows](https://img.shields.io/badge/Windows-Desktop%20%2B%20PCVR-0078d4?style=for-the-badge&logo=windows&logoColor=white)](#-windows-desktop--pcvr)
+[![Godot 4.7.2](https://img.shields.io/badge/Godot-4.7.2-478cbf?style=for-the-badge&logo=godotengine&logoColor=white)](https://godotengine.org)
+[![MIT License](https://img.shields.io/badge/License-MIT-22c55e?style=for-the-badge)](LICENSE)
+
+![Dungeon Stomp key art: a skeleton warrior advancing down a torch-lit stone corridor](verification/screenshots/s12.png)
+
 ### Swing a sword. Hurl a fireball. Hear the monster before you see it.
 **The Godot 4 edition of the first-person VR dungeon crawler for your browser, Meta Quest, and PC.**
+
 
 ## 🔥 [▶ PLAY NOW IN WEBXR — FREE, IN YOUR BROWSER](https://moonwho101.github.io/DungeonStompGodot/) 🔥
 
@@ -16,16 +27,6 @@
 ### 🎮 [Play Dungeon Stomp VR on itch.io](https://moonwho101.itch.io/dungeon-stomp-vr)
 
 <p><a href="https://www.nxtwebxr.com/games/dungeon-stomp-vr/"><img src="https://www.nxtwebxr.com/badge.svg" width="232" height="52" alt="Featured on NXT/WebXR" style="border: 0px; cursor: pointer; max-width: 100%; height: auto !important; vertical-align: middle;"></a></p>
-
-[![Play WebXR](https://img.shields.io/badge/%E2%96%B6%20PLAY-WebXR%20in%20Browser-ff3b30?style=for-the-badge)](https://moonwho101.github.io/DungeonStompGodot/)
-[![Meta Horizon Store](https://img.shields.io/badge/Meta%20Horizon%20Store-Get%20Dungeon%20Stomp-0866ff?style=for-the-badge&logo=meta&logoColor=white)](https://www.meta.com/experiences/dungeon-stomp/1509871762208034/)
-[![SideQuest](https://img.shields.io/badge/SideQuest-Get%20it%20on%20Quest-ff6f00?style=for-the-badge&logo=meta&logoColor=white)](https://sidequestvr.com/app/64231/dungeon-stomp)
-[![Meta Quest 3](https://img.shields.io/badge/Meta%20Quest%203-Native%20APK-1c1e20?style=for-the-badge&logo=meta&logoColor=white)](#-meta-quest-3--native-apk)
-[![Windows](https://img.shields.io/badge/Windows-Desktop%20%2B%20PCVR-0078d4?style=for-the-badge&logo=windows&logoColor=white)](#-windows-desktop--pcvr)
-[![Godot 4.7.2](https://img.shields.io/badge/Godot-4.7.2-478cbf?style=for-the-badge&logo=godotengine&logoColor=white)](https://godotengine.org)
-[![MIT License](https://img.shields.io/badge/License-MIT-22c55e?style=for-the-badge)](LICENSE)
-
-![Dungeon Stomp key art: a skeleton warrior advancing down a torch-lit stone corridor](verification/screenshots/s12.png)
 
 **[Features](#%EF%B8%8F-why-youll-want-to-play-it)** · **[WebXR](#-webxr--play-in-the-browser)** · **[Quest 3](#-meta-quest-3--native-apk)** · **[Windows](#%EF%B8%8F-windows-desktop--pcvr)** · **[Project tour](#-project-tour)** · **[History](#-from-directx-7-to-a-tracked-sword)**
 
