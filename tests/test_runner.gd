@@ -54,6 +54,7 @@ func _run_tests() -> void:
 	_spotlight_option_tests()
 	_minimap_index_tests()
 	await _xr_swing_tests()
+	_xr_swing_open_tests()
 	await _webxr_ui_transition_test()
 	_webxr_input_test()
 	await _xr_locomotion_tests()
@@ -2072,6 +2073,105 @@ func _xr_swing_tests() -> void:
 	# merge: right side key absent uses left value unchanged
 	var merged3 := XRRig.merge_input({"move_x": 0.4}, {})
 	check(is_equal_approx(merged3.move_x, 0.4), "merge_input: missing right key kept from left")
+
+
+class SwingOpenTestGame:
+	extends MeleeTestGame
+
+	func drop_treasure(_position: Vector3, _force_drop: bool = false, _name: String = "", _silent: bool = false) -> void:
+		pass
+
+
+class SwingOpenTestAudio:
+	extends PickupTestAudio
+
+	func play_world_sound(_filename: String, _pos: Vector3, _volume: float, _flag: bool = false) -> void:
+		pass
+
+
+# Swings the simulated right hand 60 cm in 0.22 s through the rig's real per-frame update.
+func _swing_rig(rig: XRRig) -> void:
+	var dt := 1.0 / 90.0
+	var rest := rig.right_grip.position
+	for offset in _swing_path(0.6, 0.22, dt):
+		rig.right_grip.position = rest + offset
+		rig.sync_body(dt, true)
+	rig.right_grip.position = rest
+	rig._has_prev_tip = false
+	rig.swing_state = XRRig.new_swing_state()
+
+
+func _xr_swing_open_tests() -> void:
+	print("\n--- XR swing opens doors and containers ---")
+	var game := SwingOpenTestGame.new()
+	game.audio = SwingOpenTestAudio.new()
+	game.ui = GameUI.new()
+	game.camera = Camera3D.new()
+	game.world_root = Node3D.new()
+	root.add_child(game.ui)
+	root.add_child(game.camera)
+	game.add_child(game.audio)
+	game.add_child(game.world_root)
+	game.model_list = Parsers.ModelListParser.new()
+	game.model_list.parse("bin/modellist.dat")
+	game.playing = true
+	var rig := XRRig.new()
+	rig.simulated = true
+	rig.game = game
+	root.add_child(rig)
+	rig.weapon_anchor.add_child(Node3D.new())
+	game.xr_rig = rig
+
+	# Chest ahead (-Z), barrel to the right (+X); a door55-sized door behind (+Z).
+	for placement in [["cdoorclosedchest", Vector3(0, 0, -100)], ["cdoorclosedbarrel", Vector3(100, 0, 0)]]:
+		var inst := Parsers.MapInstance.new()
+		inst.model_name = placement[0]
+		inst.x = placement[1].x
+		inst.y = placement[1].y - 50.0
+		inst.z = placement[1].z
+		game._place_3ds_instance(inst, game.model_list.get_model_by_name(inst.model_name), inst.model_name, {})
+	var chest: Dictionary = game.chests[0]
+	var barrel: Dictionary = game.chests[1]
+	var door := {"position": Vector3(0, 38, 100), "is_open": false, "is_opening": false,
+		"bounds_min": Vector3(-139, 0, 88), "bounds_max": Vector3(139, 240, 111)}
+	game.doors.append(door)
+	var opened := func() -> Array: return [chest.is_open, barrel.is_open, door.is_opening]
+
+	game.current_gun_index = Game.PLAYER_GUNS.find("AXE")
+	game.camera.position = Vector3(0, 100, 150)
+	_swing_rig(rig)
+	check(opened.call() == [false, false, true], "swing opens the door in front but not a chest beyond reach")
+	door.is_opening = false
+	game.camera.position = Vector3(0, 100, 0)
+	game.camera.rotation.y = PI / 2.0
+	_swing_rig(rig)
+	check(opened.call() == [false, false, false], "swing opens nothing the player is not facing")
+	game.camera.rotation.y = 0.0
+	var wall := CollisionWorld.Box.new()
+	wall.min = Vector3(-200, 0, -45)
+	wall.max = Vector3(200, 240, -40)
+	game.collision.boxes.append(wall)
+	_swing_rig(rig)
+	check(opened.call() == [false, false, false], "swing does not open a chest behind a wall")
+	game.collision.boxes.erase(wall)
+	game.collision.boxes_changed()
+	_swing_rig(rig)
+	check(opened.call() == [true, false, false], "swing opens only the faced chest")
+	game.camera.rotation.y = -PI / 2.0
+	game.current_gun_index = Game.PLAYER_GUNS.find("FIREBALL")
+	var charges: int = game.spell_counts["FIREBALL"]
+	_swing_rig(rig)
+	check(opened.call() == [true, true, false] and game.spell_counts["FIREBALL"] == charges,
+		"spell staff swing opens the faced barrel without casting")
+	game.camera.rotation.y = PI
+	game.camera.position.x = 100.0
+	_swing_rig(rig)
+	check(opened.call() == [true, true, true], "swing opens a wide door from off-centre")
+
+	rig.free()
+	game.ui.free()
+	game.camera.free()
+	game.free()
 
 
 # ---------------------------------------------------------------------------

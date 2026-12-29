@@ -114,7 +114,7 @@ The Android export declares Quest 2, Quest 3, Quest 3S and Quest Pro support. [Q
 
 | Quest control | Action |
 |---|---|
-| **Swing the right controller** | Strike with the equipped melee weapon |
+| **Swing the right controller** | Strike with the equipped melee weapon; with any weapon or staff, open the door, chest, or barrel you are near and facing |
 | Right trigger | Cast the equipped spell / select on the floating menu |
 | Left stick / click | Move toward where you're looking / toggle sprint |
 | Right stick ← → | Smooth turn |
@@ -138,7 +138,7 @@ Launch **Dungeon Stomp** from **Unknown Sources**. After installation, it needs 
 - **VR graphics options:** Options → VR Graphics Auto selects 1.0× resolution on Quest 3/3S and 0.85× on other headsets, with 2× MSAA and 90 Hz for Quest 3/3S or 72 Hz for Quest 2/Pro and other devices. Turn Auto off for manual 0.70×–1.25× resolution, Off/2×/4× MSAA, and 72/80/90/96/100/120 Hz. If a rate is unavailable, OpenXR requests the fastest supported rate below it, or keeps the runtime rate if none is lower. Manual choices are retained when Auto is enabled. Restart to apply changes. Higher values can reduce FPS; these defaults need headset testing and do not guarantee performance. Native OpenXR only; desktop and WebXR are unaffected.
 - **Sky:** On by default; toggle it in Options. Existing saved preferences are preserved.
 - **Spotlights:** VR Graphics Auto disables spotlights and their halo/core glow on all headsets. Turn Auto off to change “Spotlights and Glow”; the manual choice is saved. Restart to apply. Point lights, combat lights, desktop and WebXR are unchanged.
-- **Tracking:** One tracked meter maps to 60 dungeon units. Swing speed is measured relative to your head, so walking forward with a still sword doesn't count as a swing. Each swing can hit a given monster only once.
+- **Tracking:** One tracked meter maps to 60 dungeon units. Swing speed is measured relative to your head, so walking forward with a still sword doesn't count as a swing. Each swing can hit a given monster only once. A swing also opens the nearest closed door, chest, or barrel within 2 m that you are facing, unless a wall is in the way; spell staffs can open things but deal no melee damage.
 - **Data:** The [data export plugin](addons/data_export/plugin.gd) packs `Assets/`, `bin/`, `Sounds/`, and `Midi/` into the APK, so there's nothing extra to copy to the headset.
 
 </details>

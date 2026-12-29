@@ -33,6 +33,8 @@ const PICKUP_DEFINITIONS := {
 	"SCROLL-FIREBALL-": {"type": "xp", "amount": 30, "label": "+30 XP"},
 	"SCROLL-LIGHTNING-": {"type": "xp", "amount": 40, "label": "+40 XP"},
 }
+const SWING_OPEN_REACH := 120.0 # units (2 m) from the player to the surface of a door/container opened by a VR swing
+const SWING_OPEN_FACING := 0.5 # minimum horizontal facing dot product for a VR swing to open something
 const OPENABLE_CONTAINERS := {"cdoorclosedchest": "cdooropenchest", "cdoorclosedbarrel": "cdooropenbarrel"}
 const PROJECTILE_TYPES := {
 	"MAGIC MISSILE": {"speed": 1300.0, "gravity": 0.0, "radius": 20.0, "aoeRadius": 80.0, "maxLife": 4.0,
@@ -2150,6 +2152,7 @@ func is_melee_weapon() -> bool:
 # strength: swing speed relative to the start threshold (1.0 = just fast enough); harder swings sound louder.
 func on_xr_swing_started(strength: float = 1.0) -> void:
 	audio.play_sound(AudioManager.random_sound(SWISH_SOUNDS), clampf(0.3 + 0.2 * strength, 0.4, 0.75))
+	open_swing_target()
 
 
 # Damages a monster with the current melee weapon; shared by the desktop attack animation and VR swings.
@@ -2565,9 +2568,7 @@ func open_nearby_door() -> void:
 			best = d
 			nearest_door = door
 	if not nearest_door.is_empty():
-		nearest_door.is_opening = true
-		audio.play_world_sound(AudioManager.random_sound(DOOR_OPEN_SOUNDS), nearest_door.position, 0.8)
-		vibrate(90, 0.2, 0.35)
+		_start_opening_door(nearest_door)
 	var nearest_chest: Dictionary = {}
 	best = max_sq
 	for chest: Dictionary in chests:
@@ -2580,6 +2581,65 @@ func open_nearby_door() -> void:
 	if not nearest_chest.is_empty():
 		open_chest(nearest_chest)
 		vibrate(100, 0.25, 0.4)
+
+
+func _start_opening_door(door: Dictionary) -> void:
+	door.is_opening = true
+	audio.play_world_sound(AudioManager.random_sound(DOOR_OPEN_SOUNDS), door.position, 0.8)
+	vibrate(90, 0.2, 0.35)
+
+
+# VR: a weapon or staff swing opens the nearest closed door, chest or barrel the player is close to and facing.
+func open_swing_target() -> void:
+	if not playing:
+		return
+	var best := INF
+	var target_door: Dictionary = {}
+	var target_chest: Dictionary = {}
+	for door: Dictionary in doors:
+		if door.is_open or door.is_opening:
+			continue
+		var d := _swing_open_distance(door.bounds_min, door.bounds_max)
+		if d < best:
+			best = d
+			target_door = door
+	for chest: Dictionary in chests:
+		if chest.is_open:
+			continue
+		var box: CollisionWorld.Box = chest.box
+		var has_box := box != null and not box.is_empty()
+		var d := _swing_open_distance(box.min if has_box else chest.position, box.max if has_box else chest.position)
+		if d < best:
+			best = d
+			target_chest = chest
+	if not target_chest.is_empty():
+		open_chest(target_chest)
+		vibrate(100, 0.25, 0.4)
+	elif not target_door.is_empty():
+		_start_opening_door(target_door)
+
+
+# Horizontal distance from the player to the box, or INF when it is out of reach, not faced or behind a wall.
+func _swing_open_distance(box_min: Vector3, box_max: Vector3) -> float:
+	var eye := camera.position
+	var nearest := eye.clamp(box_min, box_max)
+	var dist := Vector2(nearest.x - eye.x, nearest.z - eye.z).length()
+	if dist > SWING_OPEN_REACH or absf(nearest.y - eye.y) > SWING_OPEN_REACH:
+		return INF
+	var look := look_direction()
+	var facing := Vector2(look.x, look.z).normalized()
+	# Doors are wide: accept looking at either the closest part or the middle.
+	var center := (box_min + box_max) * 0.5
+	for point: Vector3 in [nearest, Vector3(center.x, nearest.y, center.z)]:
+		var to_point := Vector2(point.x - eye.x, point.z - eye.z)
+		if facing.dot(to_point.normalized()) < SWING_OPEN_FACING:
+			continue
+		# Stop just short of the target so its own collision doesn't count as an obstruction.
+		var surface = AABB(box_min, box_max - box_min).intersects_segment(eye, point)
+		var end: Vector3 = surface if surface != null else point
+		if collision.has_clear_attack_path(eye, end.move_toward(eye, 1.0)):
+			return dist
+	return INF
 
 
 func open_chest(chest: Dictionary, restoring: bool = false) -> void:
