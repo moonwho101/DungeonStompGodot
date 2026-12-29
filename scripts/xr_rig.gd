@@ -505,7 +505,8 @@ func _hand_position_from_head() -> Vector3:
 	return inv * right_grip.global_position - head.position
 
 
-func _update_swing(delta: float, can_hit: bool) -> void:
+# can_swing: swings are detected (and open doors/containers); can_hit: the blade also damages monsters.
+func _update_swing(delta: float, can_swing: bool, can_hit: bool) -> void:
 	var hand_xf: Transform3D = (weapon_anchor.get_parent() as Node3D).global_transform
 	var tip_world: Vector3 = hand_xf * weapon_tip_local
 	var pommel_world: Vector3 = hand_xf * weapon_pommel_local
@@ -520,11 +521,11 @@ func _update_swing(delta: float, can_hit: bool) -> void:
 	var raw_speed: float = (hand_rel - _prev_hand_rel).length() / delta
 	_hand_speed = smooth_speed(_hand_speed, raw_speed, delta)
 	var prev_tip_world: Vector3 = origin.global_transform * _prev_tip_origin
-	var ev := swing_step(swing_state, _hand_speed if can_hit else 0.0, delta)
+	var ev := swing_step(swing_state, _hand_speed if can_swing else 0.0, delta)
 	if ev == "start":
 		_hit_this_swing.clear()
-		game.on_xr_swing_started(_hand_speed / SWING_START_SPEED)
 		haptic(40, 0.25)
+		game.on_xr_swing_started(_hand_speed / SWING_START_SPEED)
 	if swing_state.phase == SwingPhase.SWING and can_hit:
 		var dir: Vector3 = tip_world - prev_tip_world
 		dir = dir.normalized() if dir.length_squared() > 1e-6 else -head.global_basis.z
@@ -690,7 +691,8 @@ func sync_body(delta: float, playing: bool) -> void:
 	_written_yaw = cam.rotation.y
 	_place_ui_panel(delta)
 	if weapon_anchor.get_child_count() > 0 and has_input_focus:
-		_update_swing(delta, playing and not game.player_dead and game.is_melee_weapon())
+		var can_swing: bool = playing and not game.player_dead
+		_update_swing(delta, can_swing, can_swing and game.is_melee_weapon())
 	else:
 		_has_prev_tip = false
 

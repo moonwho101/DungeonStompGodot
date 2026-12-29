@@ -702,7 +702,7 @@ const KEYBOARD_CONTROLS := [["WASD", "Move"], ["Mouse", "Look"], ["Left Click", 
 const GAMEPAD_CONTROLS := [["L-Stick", "Move (L3 Sprint)"], ["R-Stick", "Look (R3 Level)"], ["RT", "Attack / Cast"],
 	["A", "Jump / Confirm"], ["X", "Open Door / Chest"], ["LB / RB", "Switch Weapon"], ["LT", "Sprint"],
 	["Start", "Menu"]]
-const VR_CONTROLS := [["L-Stick", "Move (click to Sprint)"], ["R-Stick", "Turn"], ["Swing", "Melee Attack"],
+const VR_CONTROLS := [["L-Stick", "Move (click to Sprint)"], ["R-Stick", "Turn"], ["Swing", "Melee Attack / Open"],
 	["R-Trigger", "Cast Spell / Select"], ["A", "Jump"], ["B", "Open Door / Chest / Back"], ["X / Y", "Switch Weapon"],
 	["L-Trigger / Menu", "Menu"]]
 
