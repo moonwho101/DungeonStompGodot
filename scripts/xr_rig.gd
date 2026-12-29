@@ -114,6 +114,8 @@ var _was_focused := false
 var gestures_enabled := true # options: Hand Gestures / Spell Signs
 var spell_signs_enabled := true
 var stick_strafes := false
+var microgestures_enabled := false # Meta thumb swipes: snap turn, weapon switch, jump, grab; off while the main gestures are tuned
+var _last_hand_log := ["", ""]
 var hand_mode := false # bare hands are driving the rig instead of controllers
 var gestures := HandGestures.new()
 var hand_visuals: Array[HandVisual] = [] # left, right
@@ -840,7 +842,10 @@ func _poll_hands(delta: float, paused: bool) -> Dictionary:
 		_hands_announced = true
 		game.ui.toast("Hands ready: close your left hand to grab a joystick. Push to walk, sideways to turn.")
 	var a := gestures.step(head_xf, {"menu": paused, "spell_in_hand": spell != "", "signs": spell_signs_enabled, "strafe": stick_strafes,
-		"micro_left": _micro(left_hand), "micro_right": _micro(right_grip)}, delta)
+		"micro_left": _micro(left_hand) if microgestures_enabled else "",
+		"micro_right": _micro(right_grip) if microgestures_enabled else ""}, delta)
+	if OS.is_debug_build() and OS.has_feature("android"):
+		_log_hands(a)
 	_update_pointer(right.tracked and right.pinch == HandGestures.Pinch.INDEX and not right.faces(head_xf.origin))
 	laser.visible = laser.visible and right.tracked
 	_update_hand_visuals(spell, delta)
@@ -848,9 +853,8 @@ func _poll_hands(delta: float, paused: bool) -> Dictionary:
 		if a.menu and game.ui.is_menu_visible() and game.world_ready:
 			game.ui.on_back_or_resume()
 		return {}
-	for caster: HandGestures.SignCaster in [gestures.left_sign, gestures.right_sign]:
-		if caster.just_armed:
-			game.audio.play_sound("buttonselect111.wav", 0.3)
+	if gestures.caster.just_armed:
+		game.audio.play_sound("buttonselect111.wav", 0.3)
 	var out := {
 		"move_x": a.move.x, "move_y": -a.move.y, "turn": a.turn, "snap_turn": a.snap_turn, "sprint": a.sprint,
 		"jump": a.jump and not game.fly_mode,
@@ -861,10 +865,41 @@ func _poll_hands(delta: float, paused: bool) -> Dictionary:
 		out["grab_ray"] = _hand_ray(hand, head_xf)
 		hand_visuals[0 if a.grab == "left" else 1].pulse(0.5)
 	if a.sign != "":
-		var ray := _hand_ray(gestures.left, head_xf)
-		out["cast_spell"] = {"spell": HandGestures.SIGN_SPELLS[a.sign], "ray": [ray[0], _assist_aim(ray[0], ray[1])]}
-		hand_visuals[0].pulse(1.0)
+		var ray := _hand_ray(right, head_xf)
+		out["cast_spell"] = {"spell": _sign_spell(a.sign, spell), "ray": [ray[0], _assist_aim(ray[0], ray[1])]}
+		hand_visuals[1].pulse(1.0)
 	return out
+
+
+# An open palm throws a Fireball, or whichever spell is equipped.
+static func _sign_spell(sign: String, equipped: String) -> String:
+	return equipped if sign == "palm" and equipped != "" else HandGestures.SIGN_SPELLS[sign]
+
+
+# Debug builds on the headset: every change in what each hand is seen doing, for `adb logcat -s godot`.
+func _log_hands(a: Dictionary) -> void:
+	for i in 2:
+		var hand := gestures.left if i == 0 else gestures.right
+		var state := "lost"
+		if hand.tracked:
+			state = "fist" if hand.fist else ["free", "pinch", "middle pinch"][hand.pinch]
+			if i == 0 and gestures.stick.active:
+				state += " JOYSTICK"
+			if i == 1 and gestures.caster.sign != "":
+				state += " sign=" + gestures.caster.sign + (" CHARGED" if gestures.caster.charge() >= 1.0 else "")
+		if i == 1 and (a.sign != "" or a.attack):
+			state += " CAST " + (a.sign if a.sign != "" else "pinch")
+		if state == _last_hand_log[i]:
+			continue
+		_last_hand_log[i] = state
+		# Relative to where the player looks: right, up, forward.
+		var head_xf := _head_metres()
+		var look := Basis(HandGestures._flat_right(head_xf), Vector3.UP, HandGestures._flat_forward(head_xf))
+		var at := (hand.palm - head_xf.origin) * look
+		var facing := hand.normal * look
+		print("HAND %s %s | curl %.2f %.2f %.2f %.2f | palm %.2f %.2f %.2f | facing %.2f %.2f %.2f | native %.2f" % ["L" if i == 0 else "R", state,
+			hand.curl[0], hand.curl[1], hand.curl[2], hand.curl[3], at.x, at.y, at.z, facing.x, facing.y, facing.z,
+			(left_hand if i == 0 else right_grip).get_float("trigger")])
 
 
 func _micro(c: XRController3D) -> String:
@@ -879,7 +914,8 @@ func _micro(c: XRController3D) -> String:
 func _pose_right_hand(head_xf: Transform3D, spell: String, delta: float) -> void:
 	var hand := gestures.right
 	# Spells are cast from the bare hand (see HandVisual's orb), so the staff model is only for controllers.
-	weapon_anchor.visible = spell == "" and hand.lost_time < HAND_WEAPON_LINGER
+	# It also makes way while the weapon hand casts.
+	weapon_anchor.visible = spell == "" and not gestures.caster.busy() and hand.lost_time < HAND_WEAPON_LINGER
 	if not hand.tracked:
 		return
 	var grip := HandGestures.grip_transform(hand, HAND_WEAPON_TILT)
@@ -907,14 +943,14 @@ func _update_hand_visuals(spell: String, delta: float) -> void:
 		v.visible = hand.lost_time < HandGestures.TRACKING_GRACE
 		if not v.visible:
 			continue
-		var caster := gestures.left_sign if i == 0 else gestures.right_sign
-		var charge := caster.charge()
+		var sign := gestures.caster.sign if i == 1 else ""
+		var charge := gestures.caster.charge() if i == 1 else 0.0
 		var color := HAND_GLOW
 		if i == 1 and spell != "":
-			color = SPELL_COLORS[spell]
+			color = SPELL_COLORS[_sign_spell(sign, spell) if charge > 0.0 else spell]
 			charge = 0.0 if hand.fist else 0.6 + 0.4 * charge
-		elif i == 0 and charge > 0.0:
-			color = SPELL_COLORS[HandGestures.SIGN_SPELLS[caster.sign]]
+		elif charge > 0.0:
+			color = SPELL_COLORS[HandGestures.SIGN_SPELLS[sign]]
 		elif i == 0 and gestures.menu_progress() > 0.15:
 			color = MENU_GLOW
 			charge = gestures.menu_progress()
@@ -1026,7 +1062,8 @@ func sync_body(delta: float, playing: bool) -> void:
 	_written_yaw = cam.rotation.y
 	_place_ui_panel(delta)
 	if weapon_anchor.get_child_count() > 0 and has_input_focus:
-		_update_swing(delta, playing and not game.player_dead and game.is_melee_weapon())
+		_update_swing(delta, playing and not game.player_dead and game.is_melee_weapon()
+			and not (hand_mode and gestures.caster.busy())) # a spell push is not a swing
 	else:
 		_has_prev_tip = false
 

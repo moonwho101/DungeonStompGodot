@@ -60,7 +60,7 @@ func _run_tests() -> void:
 	_hand_gesture_tests()
 	_hand_rig_tests()
 	_hand_action_map_test()
-	_loot_pull_and_off_hand_spell_tests()
+	_loot_pull_and_sign_spell_tests()
 	_sky_option_test()
 
 	TDSModel.clear_cache()
@@ -2297,7 +2297,7 @@ class GestureScript:
 
 	func points(is_right: bool) -> PackedVector3Array:
 		var h: Array = right if is_right else left
-		return HandPoseSim.joints(is_right, body * HandPoseSim.wrist(is_right, h[2], h[1]), h[0]) if h[0] != "" else PackedVector3Array()
+		return HandPoseSim.joints(is_right, body * HandPoseSim.wrist(is_right, h[2], h[1]), h[0]) if h[0] is Array or h[0] != "" else PackedVector3Array()
 
 	func frame() -> Dictionary:
 		var h := body * head
@@ -2339,12 +2339,16 @@ func _hand_gesture_tests() -> void:
 		var read := {}
 		for pose: String in HandPoseSim.FINGER_CURLS:
 			hand.reset()
-			hand.update(HandPoseSim.joints(is_right, at, pose), HAND_HEAD, -1.0, HAND_DT)
+			for i in 8:
+				hand.update(HandPoseSim.joints(is_right, at, pose), HAND_HEAD, -1.0, HAND_DT)
 			read[pose] = [hand.pinch, hand.fist]
 		check(hand.normal.dot(Vector3.DOWN) > 0.95, "%s palm direction is found from the joints" % side)
 		check(read.fist == [HandGestures.Pinch.NONE, true] and read.pinch == [HandGestures.Pinch.INDEX, false]
 			and read.middle_pinch == [HandGestures.Pinch.MIDDLE, false] and read.relaxed == [HandGestures.Pinch.NONE, false]
 			and read.open == [HandGestures.Pinch.NONE, false], "%s fist, index and middle pinch are told apart (%s)" % [side, read])
+		check(read.pinch_curled == read.pinch and read.pinch_three == read.pinch, "%s index pinch works with curled fingers or the middle finger joining in" % side)
+		check(read.horns_loose == [HandGestures.Pinch.NONE, false] and read.two_loose == read.horns_loose and read.open_loose == read.horns_loose,
+			"%s signs with the thumb pinning fingers down are neither pinch nor fist" % side)
 		hand.reset()
 		hand.update(HandPoseSim.joints(is_right, HandPoseSim.wrist(is_right, at.origin, "side"), "fist"), HAND_HEAD, 1.0, HAND_DT)
 		check(hand.pinch == HandGestures.Pinch.NONE, "%s fist is never a pinch, even if the runtime reports one" % side)
@@ -2353,7 +2357,7 @@ func _hand_gesture_tests() -> void:
 			and grip.basis.x.dot(Vector3.RIGHT) > 0.95, "%s fist holds a blade out of its thumb side" % side)
 
 	var g: GestureScript
-	for grip in ["pinch", "middle_pinch", "fist"]:
+	for grip in ["pinch", "pinch_curled", "fist"]:
 		for facing in ["flat", "side", "face"]:
 			g = GestureScript.new()
 			g.left[1] = facing
@@ -2435,33 +2439,36 @@ func _hand_gesture_tests() -> void:
 	g.hold(1.0)
 	check(g.menus == 2, "showing the palm again goes back")
 
-	for sign: Array in [["open", "palm"], ["two", "two"], ["horns", "horns"]]:
-		g = GestureScript.new()
-		g.left = [sign[0], "push", LEFT_REST]
-		g.hold(1.0)
-		check(g.signs.is_empty(), "%s sign alone doesn't spend a spell" % sign[1])
-		g.move([g.left], Vector3(-0.02, 0, -0.2), 0.14)
-		check(g.signs == [sign[1]], "%s sign and a push casts once (%s)" % [sign[1], g.signs])
-		g = GestureScript.new()
-		g.left = [sign[0], "push", LEFT_REST]
-		g.hold(0.05).move([g.left], Vector3(-0.02, 0, -0.2), 0.14)
-		check(g.signs.is_empty(), "%s push without charging does nothing" % sign[1])
+	for sign: Array in [["open", "palm"], ["open_loose", "palm"], ["two", "two"], ["two_loose", "two"], ["horns", "horns"], ["horns_loose", "horns"]]:
+		# [start, push distance, seconds]: arm out, drawn back near the body, and a gentle push
+		for way: Array in [[Vector3(0.2, 1.3, -0.35), 0.2, 0.2], [Vector3(0.17, 1.38, -0.17), 0.22, 0.25], [Vector3(0.2, 1.35, -0.32), 0.13, 0.3]]:
+			g = GestureScript.new()
+			g.hold(0.2) # people make these signs out of a closed hand
+			g.right = [sign[0], "push", way[0]]
+			g.hold(1.0)
+			var early := g.signs.size()
+			g.move([g.right], Vector3(0.02, 0, -way[1]), way[2]).hold(0.6)
+			check(early == 0 and g.signs == [sign[1]], "%s sign pushed %d cm in %.2f s casts once, not before (%d, %s)" % [sign[0], way[1] * 100, way[2], early, g.signs])
+			g = GestureScript.new()
+			g.left = [sign[0], "push", way[0] * Vector3(-1, 1, 1)]
+			g.hold(1.0).move([g.left], Vector3(-0.02, 0, -way[1]), way[2]).hold(0.6)
+			check(g.signs.is_empty(), "the left hand never casts (%s)" % sign[0])
 	g = GestureScript.new()
-	g.left = ["two", "push", LEFT_REST]
+	g.right = ["two", "push", RIGHT_REST]
 	g.hold(0.5)
-	g.left[0] = "relaxed"
-	g.move([g.left], Vector3(-0.02, 0, -0.2), 0.14)
+	g.right[0] = "relaxed"
+	g.move([g.right], Vector3(0.02, 0, -0.2), 0.14)
 	check(g.signs == ["two"], "a charged sign survives the push blurring the fingers")
 	g = GestureScript.new()
-	g.left = ["open", "heart", Vector3(-0.1, 1.33, -0.18)]
-	g.hold(0.5)
+	g.right = ["open_loose", "heart", Vector3(0.1, 1.33, -0.25)]
+	g.hold(0.4)
 	check(g.signs.is_empty(), "a hand briefly on the chest doesn't heal")
 	g.hold(2.0)
 	check(g.signs == ["heart"], "holding the palm to the chest heals once (%s)" % [g.signs])
 	g = GestureScript.new()
 	g.ctx.signs = false
-	g.left = ["open", "push", LEFT_REST]
-	g.hold(0.5).move([g.left], Vector3(-0.02, 0, -0.2), 0.14)
+	g.right = ["open", "push", RIGHT_REST]
+	g.hold(0.5).move([g.right], Vector3(0.02, 0, -0.2), 0.14)
 	check(g.signs.is_empty(), "spell signs can be switched off")
 
 	g = GestureScript.new()
@@ -2505,9 +2512,39 @@ func _hand_gesture_tests() -> void:
 	g.right[0] = "pinch"
 	g.hold(0.3)
 	check(g.attacks == 1, "Quest's own palm-to-face system pinch never casts")
-	g.right = ["open", "push", RIGHT_REST]
-	g.hold(0.5).move([g.right], Vector3(0.02, 0, -0.2), 0.14)
-	check(g.attacks == 2, "a palm push also casts the equipped spell")
+	g = GestureScript.new()
+	g.ctx.spell_in_hand = true
+	g.right = ["relaxed", "flat", RIGHT_REST]
+	g.hold(0.3)
+	for pose in ["pinch_curled", "pinch_three"]:
+		g.right[0] = pose
+		g.hold(0.3)
+		g.right[0] = "relaxed"
+		g.hold(0.3)
+	check(g.attacks == 2 and g.cycles.is_empty(), "sloppy pinches cast and never switch the spell")
+
+	_recorded_hand_tests()
+
+	# None of this may cast: everyday hand movement with loosened recognition
+	g = GestureScript.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	for pose in ["relaxed", "fist", "open_loose", "open", "pinch"]:
+		for facing in ["flat", "side", "face"]:
+			for i in 12:
+				g.left = [pose, facing, LEFT_REST]
+				g.right = [pose, facing, RIGHT_REST]
+				g.move([g.left, g.right], Vector3(rng.randf_range(-0.2, 0.2), rng.randf_range(-0.25, 0.1), rng.randf_range(-0.2, 0.1)), rng.randf_range(0.15, 0.5))
+	check(g.signs.is_empty(), "walking, swinging, reaching and resting hands cast nothing (%s)" % [g.signs])
+	g = GestureScript.new()
+	g.right = ["two_loose", "push", RIGHT_REST]
+	g.hold(0.5)
+	g.move([g.right], Vector3(-0.1, 0.05, -0.1), 1.2)
+	g.head.basis = Basis(Vector3.UP, 0.8)
+	g.hold(0.5)
+	check(g.signs.is_empty(), "slowly aiming a charged sign and looking around keeps it charged")
+	g.move([g.right], Vector3(0, 0, -0.14), 0.25)
+	check(g.signs == ["two"], "and the push then casts it")
 
 	g = GestureScript.new()
 	g.hold(0.2)
@@ -2521,6 +2558,84 @@ func _hand_gesture_tests() -> void:
 	g.hold(0.1)
 	g.ctx.micro_left = "swipe_left"
 	check(is_equal_approx(g.frame().snap_turn, -PI / 4.0), "a left thumb swipe snap-turns")
+
+
+# Finger curls (index, middle, ring, little) as a Quest 3 reported them while playing.
+func _recorded_hand_tests() -> void:
+	var hand := HandGestures.Hand.new(true)
+	var head := Transform3D(Basis.IDENTITY, HAND_HEAD)
+	var seen := func(c: Array, facing := "push", at := RIGHT_REST) -> String:
+		hand.reset()
+		hand.update(HandPoseSim.joints(true, HandPoseSim.wrist(true, at, facing), HandPoseSim.measured(c[0], c[1], c[2], c[3], "rest")), HAND_HEAD, -1.0, HAND_DT)
+		return "fist" if hand.fist else HandGestures.classify_sign(hand, head)
+	var wrong := []
+	for sample: Array in [["two", [0.0, 0.0, 0.61, 0.64]], ["two", [0.0, 0.01, 0.85, 0.84]], ["two", [0.0, 0.43, 0.91, 1.0]],
+			["horns", [0.04, 1.0, 1.0, 0.0]], ["horns", [0.0, 0.82, 0.87, 0.0]], ["horns", [0.0, 0.81, 0.93, 0.0]],
+			["palm", [0.4, 0.42, 0.32, 0.13]], ["palm", [0.24, 0.18, 0.28, 0.35]],
+			# tapping thumb and middle finger to switch weapons
+			["", [0.22, 0.59, 0.5, 0.2]], ["", [0.27, 0.66, 0.51, 0.06]], ["", [0.26, 0.61, 0.54, 0.25]], ["", [0.17, 0.55, 0.48, 0.22]],
+			["", [0.22, 0.36, 0.6, 0.58]], ["", [0.3, 0.43, 0.7, 0.66]], ["", [0.36, 0.35, 0.61, 0.62]],
+			# a loose index finger on a weapon or joystick
+			["fist", [0.57, 0.86, 0.91, 0.91]], ["fist", [0.55, 0.91, 0.97, 0.96]], ["fist", [0.54, 0.74, 0.68, 0.72]]]:
+		var got: String = seen.call(sample[1])
+		if got != sample[0]:
+			wrong.append([sample, got])
+	check(wrong.is_empty(), "recorded hands are read correctly (%s)" % [wrong])
+
+	# Joystick: the index finger loosens and tightens while walking
+	var g := GestureScript.new()
+	g.hold(0.1)
+	g.left[0] = "fist"
+	g.hold(0.1).move([g.left], Vector3(0, 0, -0.06), 0.15)
+	g.grabs.clear()
+	var steady := true
+	for c: Array in [[0.55, 0.91, 0.97, 0.96, "fold"], [0.46, 0.76, 0.84, 0.78, "index"], [0.52, 0.77, 0.83, 0.8, "rest"], [0.7, 0.95, 0.98, 0.96, "fold"], [0.54, 0.74, 0.68, 0.72, "rest"]]:
+		g.left[0] = HandPoseSim.measured(c[0], c[1], c[2], c[3], c[4])
+		for i in 20:
+			steady = steady and g.frame().move.y > 0.9
+	check(steady and g.grabs.is_empty(), "a loosening grip neither drops the joystick nor grabs again")
+	g.left[0] = HandPoseSim.measured(0.0, 0.1, 0.35, 0.43, "rest")
+	check(g.hold(0.15).last.move == Vector2.ZERO, "opening the hand still stops promptly")
+
+	# Winding up a throw: palm, hand closes through a pinch and a fist while drawing back, opens while pushing
+	for equipped in [false, true]:
+		g = GestureScript.new()
+		g.ctx.spell_in_hand = equipped
+		g.right = ["open", "push", RIGHT_REST]
+		g.hold(0.12)
+		g.right[0] = HandPoseSim.measured(0.68, 0.58, 0.54, 0.42, "index")
+		g.move([g.right], Vector3(0, 0, 0.05), 0.06)
+		g.right[0] = "fist"
+		g.move([g.right], Vector3(0, 0, 0.09), 0.1)
+		g.right[0] = "open"
+		g.move([g.right], Vector3(0, 0, -0.25), 0.2).hold(0.5)
+		check(g.signs == ["palm"] and g.attacks == 0 and g.last.turn == 0.0, "a wound-up throw casts once, not as a pinch (%s, %d)" % [g.signs, g.attacks])
+	# A second throw right after the first
+	g.move([g.right], Vector3(0, 0, 0.2), 0.3).move([g.right], Vector3(0, 0, -0.2), 0.2)
+	check(g.signs.size() == 2, "throws can follow each other quickly")
+
+	g = GestureScript.new()
+	g.ctx.spell_in_hand = true
+	g.right = [HandPoseSim.measured(0.0, 0.01, 0.96, 0.94, "fold"), "push", RIGHT_REST]
+	g.hold(0.5)
+	g.right[0] = HandPoseSim.measured(0.43, 0.5, 0.88, 0.88, "index")
+	g.hold(0.04)
+	g.right[0] = "fist"
+	g.hold(0.6)
+	check(g.attacks == 0 and g.signs.is_empty() and g.cycles.is_empty(), "closing the hand after a sign doesn't cast or switch")
+
+	# A hand resting on its weapon: thumb brushing a bent index finger
+	g = GestureScript.new()
+	for i in 6:
+		g.right = [HandPoseSim.measured(0.41, 0.51, 0.57, 0.54, "index"), "side", RIGHT_REST]
+		g.hold(0.2).move([g.right], Vector3(0.1, 0, 0), 0.2)
+		if g.last.turn != 0.0:
+			break
+	check(g.last.turn == 0.0, "a relaxed weapon hand doesn't turn the player")
+	g = GestureScript.new()
+	g.right = [HandPoseSim.measured(0.02, 0.25, 0.21, 0.1, "rest"), "lap", Vector3(0.1, 1.22, -0.25)]
+	g.hold(1.5)
+	check(g.g.right.normal.y > 0.5 and g.g.right.normal.z > 0.5 and g.signs.is_empty(), "an upturned palm at the waist doesn't heal")
 
 
 class HandTestUI:
@@ -2626,6 +2741,28 @@ func _hand_rig_tests() -> void:
 	far.position = Vector3(300, 100, -600)
 	check(rig._assist_aim(Vector3(0, 100, 0), Vector3.FORWARD) == Vector3.FORWARD, "aim assist ignores monsters well off the line")
 
+	# Signs made with the weapon hand
+	game.monsters = []
+	game.swings = 0
+	show.call(0, "relaxed", "flat", LEFT_REST)
+	var thrown := {}
+	for equipped in ["AXE", "LIGHTNING"]:
+		game.gun = equipped
+		for i in 60:
+			show.call(1, "open_loose", "push", RIGHT_REST + Vector3(0, 0, 0.12))
+			rig.poll(HAND_DT, false)
+			rig._update_swing(HAND_DT, true)
+		if equipped == "AXE":
+			check(not rig.weapon_anchor.visible, "the weapon makes way for a spell charging in its hand")
+		for i in 20:
+			show.call(1, "open_loose", "push", RIGHT_REST + Vector3(0, 0, 0.12 - 0.01 * i))
+			var polled := rig.poll(HAND_DT, false)
+			if polled.has("cast_spell"):
+				thrown[equipped] = polled.cast_spell
+	check(thrown.size() == 2 and thrown.AXE.spell == "FIREBALL" and thrown.LIGHTNING.spell == "LIGHTNING" and thrown.AXE.ray[1].z < -0.8,
+		"a right palm throws a Fireball, or the equipped spell, where it is pushed")
+	game.gun = "AXE"
+
 	# Menu
 	game.ui.menu = true
 	show.call(0, "relaxed", "flat", LEFT_REST)
@@ -2686,8 +2823,8 @@ func _hand_action_map_test() -> void:
 	check(complete, "Meta microgestures are bound for both hands")
 
 
-func _loot_pull_and_off_hand_spell_tests() -> void:
-	print("\n--- Loot pull and off-hand spells ---")
+func _loot_pull_and_sign_spell_tests() -> void:
+	print("\n--- Loot pull and spell signs ---")
 	var game := HandSpellTestGame.new()
 	game.fx = PickupTestEffects.new()
 	game.audio = PickupTestAudio.new()
@@ -2716,14 +2853,16 @@ func _loot_pull_and_off_hand_spell_tests() -> void:
 
 	game.current_gun_index = 0
 	var ray := [Vector3(1, 2, 3), Vector3.LEFT]
-	game.cast_off_hand_spell("FIREBALL", ray)
+	game.cast_sign_spell("FIREBALL", ray)
 	check(game.launched == [["FIREBALL", ray]] and game.spell_counts.FIREBALL == 4 and game.current_gun_name() == "AXE",
-		"an off-hand sign casts along the hand and keeps the weapon equipped")
+		"a sign casts along the hand and keeps the weapon equipped")
 	game.spell_counts.FIREBALL = 0
-	game.cast_off_hand_spell("FIREBALL", ray)
-	game.cast_off_hand_spell("HEALING", ray)
+	game.cast_sign_spell("FIREBALL", ray)
+	game.cast_sign_spell("HEALING", ray)
 	check(game.launched.size() == 1 and game.spell_counts.FIREBALL == 0 and game.spell_counts.HEALING == 5,
 		"empty spells don't cast and healing isn't wasted at full health")
+	var texts: Array[String] = (game.fx as PickupTestEffects).texts
+	check(texts.slice(-2) == ["NO FIREBALL LEFT", "HEALTH ALREADY FULL"], "a spell that can't be cast says why (%s)" % [texts])
 	game.ui.minimap.free()
 	game.free()
 

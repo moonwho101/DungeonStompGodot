@@ -714,10 +714,9 @@ const HAND_CONTROLS := [["L-Fist / Pinch + Push", "Walk (further to Sprint)"], [
 	["R-Pinch + Drag", "Turn (weapon in hand)"],
 	["Swing Fist", "Melee Attack"], ["R-Pinch", "Cast Equipped Spell / Select"],
 	["R-Middle Pinch", "Next Weapon (drag to scroll)"], ["Grab", "Open Door / Chest / Pull Loot"],
-	["Both Hands Up", "Jump"], ["Hold L-Palm to Face", "Menu / Back"],
-	["L-Thumb Swipe", "Snap Turn"], ["R-Thumb Swipe", "Switch Weapon / Jump"]]
+	["Both Hands Up", "Jump"], ["Hold L-Palm to Face", "Menu / Back"]]
 const SIGN_CONTROLS := [["Open Palm + Push", "Fireball"], ["Two Fingers + Push", "Magic Missile"],
-	["Horns + Push", "Lightning"], ["Palm on Chest", "Healing"]]
+	["Horns + Push", "Lightning"], ["Palm over Heart", "Healing"]]
 
 
 # Vector divider (line - diamond - line); drawn rather than typed so it renders identically on every platform.
@@ -1290,7 +1289,7 @@ func _build_menu(root: Control) -> void:
 	_opt_vibration = _toggle("Controller Vibration")
 	_opt_invert = _toggle("Invert Look Y")
 	_opt_hands = _toggle("Hand Gestures")
-	_opt_signs = _toggle("Left-Hand Spell Signs")
+	_opt_signs = _toggle("Spell Signs")
 	_opt_strafe = _toggle("Left Hand Strafes")
 	_opt_god = _toggle("God Mode")
 	_opt_fly = _toggle("Fly Mode")
@@ -1379,7 +1378,7 @@ func _build_menu(root: Control) -> void:
 	var vr_left := VBoxContainer.new()
 	vr_left.add_theme_constant_override("separation", 14)
 	vr_left.add_child(_controls_list("VR Controllers", VR_CONTROLS, 150))
-	vr_left.add_child(_controls_list("Left-Hand Spell Signs", SIGN_CONTROLS, 150))
+	vr_left.add_child(_controls_list("Right-Hand Spell Signs", SIGN_CONTROLS, 150))
 	_controls_vr.add_child(vr_left)
 	_controls_vr.add_child(_controls_list("Hand Tracking", HAND_CONTROLS, 180))
 	_controls_vr.visible = false

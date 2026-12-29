@@ -11,6 +11,12 @@ const FINGER_CURLS := { # index, middle, ring, little; 0 = straight, 1 = closed
 	"horns": [0.0, 1.0, 1.0, 0.0],
 	"pinch": [0.5, 0.25, 0.2, 0.15],
 	"middle_pinch": [0.1, 0.5, 0.25, 0.2],
+	# How people really make them: fingers never quite straight or closed, thumb pinning the folded ones.
+	"open_loose": [0.3, 0.3, 0.36, 0.42],
+	"two_loose": [0.35, 0.36, 0.62, 0.6],
+	"horns_loose": [0.28, 0.75, 0.72, 0.4],
+	"pinch_curled": [0.6, 0.75, 0.85, 0.85],
+	"pinch_three": [0.5, 0.5, 0.45, 0.45],
 }
 # Knuckle positions and bone lengths of a right hand lying palm down, fingers along -Z.
 const KNUCKLES := [Vector3(-0.026, 0.0, -0.094), Vector3(-0.003, 0.002, -0.095), Vector3(0.018, 0.0, -0.090), Vector3(0.037, -0.004, -0.080)]
@@ -19,12 +25,21 @@ const BEND := [85.0, 100.0, 50.0] # degrees per joint in a closed fist
 const RADII := [0.012, 0.018, 0.015, 0.013, 0.011, 0.009]
 
 
-static func joints(is_right: bool, wrist: Transform3D, pose: String) -> PackedVector3Array:
+# Hand shape as Hand.curl reports it, e.g. from a headset's gesture log. thumb: "rest", "fold" or "index" (touching it).
+static func measured(index: float, middle: float, ring: float, little: float, thumb: String) -> Array:
+	var curls := [index, middle, ring, little].map(func(c: float) -> float: return (c * 175.0 + 35.0) / 235.0)
+	return [curls, {"rest": "relaxed", "fold": "fist", "index": "pinch"}[thumb]]
+
+
+# pose: a FINGER_CURLS key, or measured()
+static func joints(is_right: bool, wrist: Transform3D, pose: Variant) -> PackedVector3Array:
 	var out := PackedVector3Array()
 	out.resize(XRHandTracker.HAND_JOINT_MAX)
 	out[XRHandTracker.HAND_JOINT_PALM] = Vector3(-0.001, 0.0, -0.058)
 	out[XRHandTracker.HAND_JOINT_WRIST] = Vector3.ZERO
-	var curls: Array = FINGER_CURLS[pose]
+	var curls: Array = pose[0] if pose is Array else FINGER_CURLS[pose]
+	if pose is Array:
+		pose = pose[1]
 	for f in 4:
 		var base := XRHandTracker.HAND_JOINT_INDEX_FINGER_METACARPAL + f * 5
 		var p: Vector3 = KNUCKLES[f]
@@ -36,8 +51,14 @@ static func joints(is_right: bool, wrist: Transform3D, pose: String) -> PackedVe
 			p += Vector3(0.0, -sin(angle), -cos(angle)) * float(BONES[f][b])
 			out[base + 2 + b] = p
 	var thumb := [Vector3(-0.018, -0.006, -0.026), Vector3(-0.042, -0.014, -0.052), Vector3(-0.060, -0.018, -0.078), Vector3(-0.068, -0.020, -0.103)]
-	if pose in ["pinch", "middle_pinch"]:
-		var tip := out[XRHandTracker.HAND_JOINT_INDEX_FINGER_TIP if pose == "pinch" else XRHandTracker.HAND_JOINT_MIDDLE_FINGER_TIP]
+	if pose == "two_loose":
+		thumb[3] = out[XRHandTracker.HAND_JOINT_RING_FINGER_PHALANX_DISTAL] + Vector3(-0.004, -0.012, 0.0)
+	elif pose == "horns_loose":
+		thumb[3] = out[XRHandTracker.HAND_JOINT_MIDDLE_FINGER_TIP] + Vector3(-0.006, -0.008, 0.004)
+	elif pose == "pinch_three":
+		thumb[3] = out[XRHandTracker.HAND_JOINT_INDEX_FINGER_TIP].lerp(out[XRHandTracker.HAND_JOINT_MIDDLE_FINGER_TIP], 0.55) + Vector3(0.0, -0.004, 0.008)
+	elif pose in ["pinch", "pinch_curled", "middle_pinch"]:
+		var tip := out[XRHandTracker.HAND_JOINT_INDEX_FINGER_TIP if pose != "middle_pinch" else XRHandTracker.HAND_JOINT_MIDDLE_FINGER_TIP]
 		thumb[3] = tip + Vector3(-0.006, 0.004, 0.009)
 		thumb[2] = (thumb[1] as Vector3).lerp(thumb[3], 0.52) + Vector3(-0.006, -0.004, 0.0)
 	elif pose in ["fist", "two", "horns"]:
@@ -52,7 +73,8 @@ static func joints(is_right: bool, wrist: Transform3D, pose: String) -> PackedVe
 
 
 # Wrist orientations: "flat" palm down, "side" thumb up (holding a sword), "push" palm forward with the fingers
-# up, "face" palm towards the player with the fingers up, "heart" palm towards the chest with the fingers inwards.
+# up, "face" palm towards the player with the fingers up, "heart" palm towards the chest with the fingers inwards,
+# "lap" the same but upturned.
 static func wrist(is_right: bool, position: Vector3, facing: String) -> Transform3D:
 	var side := 1.0 if is_right else -1.0
 	var b := Basis.IDENTITY
@@ -63,6 +85,8 @@ static func wrist(is_right: bool, position: Vector3, facing: String) -> Transfor
 			b = Basis(Vector3.RIGHT, PI / 2.0)
 		"face":
 			b = Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, PI / 2.0)
+		"lap": # upturned in front of the waist
+			b = Basis(Vector3.UP, PI / 2.0 * side) * Basis(Vector3.BACK, (-PI / 2.0 - 0.75) * side)
 		"heart":
 			b = Basis(Vector3.UP, PI / 2.0 * side) * Basis(Vector3.BACK, -PI / 2.0 * side)
 	return Transform3D(b, position)

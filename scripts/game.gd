@@ -178,7 +178,7 @@ var xr_resolution_scale := 0.85
 var xr_msaa := Viewport.MSAA_4X
 var xr_refresh_rate := 90
 var xr_spotlights := false
-var hand_gestures := true # Quest hand tracking: gesture controls, and off-hand spell signs on top of them
+var hand_gestures := true # Quest hand tracking: gesture controls, and right-hand spell signs on top of them
 var hand_spell_signs := true
 var hand_stick_strafes := false # left hand joystick sideways: strafe instead of turn
 const XR_REFRESH_RATES := [72, 80, 90, 96, 100, 120]
@@ -1763,7 +1763,7 @@ func _process(delta: float) -> void:
 	if gp.has("grab_ray") and not open_nearby_door():
 		pull_loot(gp.grab_ray[0], gp.grab_ray[1])
 	if gp.has("cast_spell"):
-		cast_off_hand_spell(gp.cast_spell.spell, gp.cast_spell.ray)
+		cast_sign_spell(gp.cast_spell.spell, gp.cast_spell.ray)
 	if gp.get("cycle_weapon", 0) != 0:
 		cycle_weapon(gp.cycle_weapon)
 	if gp.get("toggle_god_mode", false):
@@ -2125,6 +2125,7 @@ func trigger_weapon_attack() -> void:
 func _spend_spell(spell: String) -> bool:
 	if spell_counts[spell] <= 0:
 		audio.play_sound("buttonselect111.wav", 0.5)
+		_show_cast_message("NO %s LEFT" % spell, "#f87171")
 		return false
 	spell_counts[spell] -= 1
 	update_player_hud()
@@ -2148,9 +2149,16 @@ func _release_spell(spell: String, ray: Array) -> void:
 			cast_healing_spell()
 
 
-# A spell sign made with the free hand: casts without switching away from the held weapon.
-func cast_off_hand_spell(spell: String, ray: Array) -> void:
-	if player_dead or (spell == "HEALING" and player_stats.health >= player_stats.maxHealth):
+func _show_cast_message(text: String, css: String) -> void:
+	fx.create_floating_text(text, camera.position + look_direction() * 110.0 - Vector3(0, 30, 0), css)
+
+
+# A spell sign made with the weapon hand: casts without switching away from the held weapon.
+func cast_sign_spell(spell: String, ray: Array) -> void:
+	if player_dead:
+		return
+	if spell == "HEALING" and player_stats.health >= player_stats.maxHealth:
+		_show_cast_message("HEALTH ALREADY FULL", "#4ade80")
 		return
 	if _spend_spell(spell):
 		_release_spell(spell, ray)

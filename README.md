@@ -43,7 +43,7 @@
 | | |
 |---|---|
 | 🥽 **Real VR melee** | Your sword strikes only when its blade crosses a monster mid-swing. It reads the motion of your hand, not a button press. |
-| 🖐️ **Bare-hand sorcery** | Put the controllers down: grip the sword in your fist, throw a Fireball with an open palm, pull loot across the room, and draw spell signs with your free hand. [All gestures](#%EF%B8%8F-hand-tracking-gestures). |
+| 🖐️ **Bare-hand sorcery** | Put the controllers down: grip the sword in your fist, throw a Fireball with an open palm, pull loot across the room, and sign spells without putting your weapon away. [All gestures](#%EF%B8%8F-hand-tracking-gestures). |
 | 🌐 **Plays in the browser** | WebXR runs on Quest straight from a URL. Share the link and your friends are in the dungeon without installing anything. |
 | 👹 **33 monster types** | Goblins, skeletons, mummies, wraiths, ogres, centaurs, hydras, necromancers, demonesses, dragons, and deeper-level creatures such as Slith, Xenoid, and Chickenman. |
 | 🧠 **Monsters with personalities** | Each monster has one of 8 temperaments: **Brute, Berserker, Coward, Cunning, Show-off, Pack Leader, Drowsy, and Vigilant**. A wounded coward runs. A pack leader brings friends. Spellcasters keep their distance and fire back. |
@@ -131,24 +131,24 @@ Put the controllers down and the game switches to your hands; pick them up and i
 |---|---|
 | **Swing your right fist** | Strike with the equipped melee weapon |
 | **Close your left hand (fist or pinch) and push** | Grab a joystick: forward/back walks where you're looking, further forward sprints, sideways turns, and diagonals do both. Let go to stop |
-| Right index pinch + drag sideways | Turn, as a second stick (with a weapon equipped) |
-| Right index pinch, or right palm push | Cast the equipped spell |
+| Right index pinch + drag sideways, other fingers open | Turn, as a second stick (with a weapon equipped) |
+| Right index pinch | Cast the equipped spell |
 | Right index pinch (menu open) | Select what the pointer is on |
 | Right middle-finger pinch | Next weapon or spell; hold and drag sideways to scroll through them |
 | Close an open hand | Open a nearby door or chest; otherwise pull the loot you're reaching for |
 | Flick both hands up | Jump |
 | Hold your open left palm up to your face until it lights up gold | Menu / back / resume |
 
-**Left-hand spell signs** cast without putting your weapon away. Hold the sign until your palm lights up, then push it at the target:
+The left hand moves you; the right hand fights and casts.
+
+**Right-hand spell signs** cast even with a weapon equipped: the weapon makes way while you sign. Hold the sign until your palm lights up and clicks (a quarter of a second), then push it at the target. Loose fingers and gentle pushes are fine. You can also throw a Fireball in one motion: show the palm, draw back (your hand may close) and push it open:
 
 | Sign | Spell |
 |---|---|
-| Open palm, facing forward | Fireball |
+| Open palm, facing forward | Fireball, or the equipped spell |
 | Index and middle finger | Magic Missile |
 | Index and little finger ("horns") | Lightning |
-| Open palm held on your chest (no push) | Healing |
-
-**Thumb swipes** along the index finger use Meta's microgestures (native build only): left hand ← → snap-turns 45°; right hand ← → switches weapons and forward jumps. Tapping the thumb on either hand works like a grab.
+| Open palm held over your heart, on or in front of your chest (no push) | Healing, if you are hurt |
 
 Hand-aimed spells bend slightly towards a monster near your aim. Bare hands can't rumble, so hits make the gauntlet glow instead. **Options → Hand Tracking** turns gestures or spell signs off, and **Left Hand Strafes** switches to a twin-stick layout: the left hand walks and strafes, and a right pinch + drag turns even with a spell equipped (starting the pinch still casts it).
 
@@ -172,6 +172,7 @@ Launch **Dungeon Stomp** from **Unknown Sources**. After installation, it needs 
 - **Spotlights:** VR Graphics Auto disables spotlights and their halo/core glow on all headsets. Turn Auto off to change “Spotlights and Glow”; the manual choice is saved. Restart to apply. Point lights, combat lights, desktop and WebXR are unchanged.
 - **Tracking:** One tracked meter maps to 60 dungeon units. Swing speed is measured relative to your head, so walking forward with a still sword doesn't count as a swing. Each swing can hit a given monster only once.
 - **Hand tracking:** [HandGestures](scripts/hand_gestures.gd) recognises gestures from joint positions alone, so native Quest, WebXR and PCVR share one implementation; its constants at the top are the tuning knobs. [HandVisual](scripts/hand_visual.gd) draws each gauntlet in one draw call. The manifest requests hand tracking as optional and at `HIGH` frequency (Meta's Fast Motion Mode), because sword swings are fast; it works best in a well-lit room.
+- **Tuning gestures:** Debug builds log every change in what each hand is seen doing, with finger curls, and the palm's position and direction (right, up, forward from where you look). `HandPoseSim.measured()` turns logged curls into test hands: `adb logcat -s godot | findstr HAND`.
 - **Data:** The [data export plugin](addons/data_export/plugin.gd) packs `Assets/`, `bin/`, `Sounds/`, and `Midi/` into the APK, so there's nothing extra to copy to the headset.
 
 </details>
