@@ -93,7 +93,7 @@ var _btn_options: Button
 var _btn_controls: Button
 var _btn_webxr: Button # web build only: starts/ends a WebXR session
 var _controls_flat: HBoxContainer
-var _controls_vr: VBoxContainer
+var _controls_vr: HBoxContainer
 var _btn_generate: Button
 var _btn_gen_back: Button
 var _gen_size: HSlider
@@ -110,8 +110,12 @@ var _opt_hud: CheckButton
 var _opt_god: CheckButton
 var _opt_fly: CheckButton
 var _opt_fullscreen: CheckButton
+var _hand_options: VBoxContainer # VR panel only
+var _opt_hands: CheckButton
+var _opt_signs: CheckButton
 var _opt_tip: Label # keyboard shortcuts; hidden on the VR panel
 var _opt_sens: HSlider
+var _look_sensitivity: PanelContainer
 var _opt_sens_val: Label
 var _xr_auto: CheckButton
 var _xr_scale: HSlider
@@ -705,6 +709,13 @@ const GAMEPAD_CONTROLS := [["L-Stick", "Move (L3 Sprint)"], ["R-Stick", "Look (R
 const VR_CONTROLS := [["L-Stick", "Move (click to Sprint)"], ["R-Stick", "Turn"], ["Swing", "Melee Attack"],
 	["R-Trigger", "Cast Spell / Select"], ["A", "Jump"], ["B", "Open Door / Chest / Back"], ["X / Y", "Switch Weapon"],
 	["L-Trigger / Menu", "Menu"]]
+const HAND_CONTROLS := [["L-Pinch + Drag", "Move (further to Sprint)"], ["L-Middle Pinch + Drag", "Turn"],
+	["Swing Fist", "Melee Attack"], ["R-Pinch", "Cast Equipped Spell / Select"],
+	["R-Middle Pinch", "Next Weapon (drag to scroll)"], ["Grab", "Open Door / Chest / Pull Loot"],
+	["Both Hands Up", "Jump"], ["L-Palm to Face + Pinch", "Menu / Back"],
+	["L-Thumb Swipe", "Snap Turn / Auto-walk"], ["R-Thumb Swipe", "Switch Weapon / Jump"]]
+const SIGN_CONTROLS := [["Open Palm + Push", "Fireball"], ["Two Fingers + Push", "Magic Missile"],
+	["Horns + Push", "Lightning"], ["Palm on Chest", "Healing"]]
 
 
 # Vector divider (line - diamond - line); drawn rather than typed so it renders identically on every platform.
@@ -860,6 +871,10 @@ func _fit_menu() -> void:
 		_controls_vr.visible = in_vr
 		_opt_fullscreen.visible = not in_vr
 		_opt_tip.visible = not in_vr
+		_hand_options.visible = in_vr
+		# The head does the looking in VR, so these have no effect there.
+		_opt_invert.visible = not in_vr
+		_look_sensitivity.visible = not in_vr
 	if _menu_dim != null:
 		_menu_dim.visible = _menu.visible and not in_vr
 	var scaled := not in_vr and not _menu_original_fonts.is_empty()
@@ -1272,6 +1287,8 @@ func _build_menu(root: Control) -> void:
 	_opt_music = _toggle("Music")
 	_opt_vibration = _toggle("Controller Vibration")
 	_opt_invert = _toggle("Invert Look Y")
+	_opt_hands = _toggle("Hand Gestures")
+	_opt_signs = _toggle("Left-Hand Spell Signs")
 	_opt_god = _toggle("God Mode")
 	_opt_fly = _toggle("Fly Mode")
 	var columns := HBoxContainer.new()
@@ -1289,6 +1306,9 @@ func _build_menu(root: Control) -> void:
 	sound.add_child(_opt_music)
 	left.add_child(video)
 	left.add_child(sound)
+	_hand_options = _section("Hand Tracking")
+	_hand_options.add_child(_opt_hands)
+	_hand_options.add_child(_opt_signs)
 	var input := _section("Controller")
 	input.add_child(_opt_vibration)
 	input.add_child(_opt_invert)
@@ -1296,11 +1316,13 @@ func _build_menu(root: Control) -> void:
 	_opt_sens_val = sens_row[1]
 	_opt_sens = _slider(1.0, 5.0, 0.2)
 	_opt_sens.value = 2.8
-	input.add_child(_slider_block(sens_row, _opt_sens))
+	_look_sensitivity = _slider_block(sens_row, _opt_sens)
+	input.add_child(_look_sensitivity)
 	var cheats := _section("Cheats")
 	cheats.add_child(_opt_god)
 	cheats.add_child(_opt_fly)
 	right.add_child(input)
+	right.add_child(_hand_options)
 	right.add_child(cheats)
 	columns.add_child(left)
 	columns.add_child(right)
@@ -1348,7 +1370,14 @@ func _build_menu(root: Control) -> void:
 	_controls_flat.add_child(_controls_list("Keyboard & Mouse", KEYBOARD_CONTROLS, 92))
 	_controls_flat.add_child(_controls_list("Gamepad", GAMEPAD_CONTROLS, 82))
 	ctrl.add_child(_controls_flat)
-	_controls_vr = _controls_list("VR Controllers", VR_CONTROLS, 120)
+	_controls_vr = HBoxContainer.new()
+	_controls_vr.add_theme_constant_override("separation", 28)
+	var vr_left := VBoxContainer.new()
+	vr_left.add_theme_constant_override("separation", 14)
+	vr_left.add_child(_controls_list("VR Controllers", VR_CONTROLS, 150))
+	vr_left.add_child(_controls_list("Left-Hand Spell Signs", SIGN_CONTROLS, 150))
+	_controls_vr.add_child(vr_left)
+	_controls_vr.add_child(_controls_list("Hand Tracking", HAND_CONTROLS, 180))
 	_controls_vr.visible = false
 	ctrl.add_child(_controls_vr)
 	var ctrl_back := _menu_button("Back")
@@ -1427,6 +1456,17 @@ func _build_menu(root: Control) -> void:
 	_opt_invert.toggled.connect(func(on: bool):
 		if not _syncing:
 			game.gamepad.invert_y = on
+			game.save_game_options())
+	_opt_hands.toggled.connect(func(on: bool):
+		if not _syncing:
+			game.hand_gestures = on
+			game.apply_hand_options()
+			game.save_game_options()
+			sync_options())
+	_opt_signs.toggled.connect(func(on: bool):
+		if not _syncing:
+			game.hand_spell_signs = on
+			game.apply_hand_options()
 			game.save_game_options())
 	_opt_hud.toggled.connect(func(on: bool):
 		if not _syncing:
@@ -1550,6 +1590,9 @@ func sync_options() -> void:
 	_opt_vibration.button_pressed = game.gamepad.vibration_enabled
 	_opt_invert.button_pressed = game.gamepad.invert_y
 	_opt_hud.button_pressed = is_hud_visible()
+	_opt_hands.button_pressed = game.hand_gestures
+	_opt_signs.button_pressed = game.hand_spell_signs
+	_opt_signs.disabled = not game.hand_gestures
 	_opt_sens.value = game.gamepad.sensitivity
 	_opt_sens_val.text = "%.1f" % game.gamepad.sensitivity
 	_xr_auto.button_pressed = game.xr_graphics_auto

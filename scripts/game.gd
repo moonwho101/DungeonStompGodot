@@ -60,6 +60,11 @@ const CULL_INTERVAL := 0.1
 const CULL_MOVE_DISTANCE := 150.0
 const PLAYER_RESPAWN_DELAY := 3.0
 const PICKUP_DISTANCE := 70.0
+# Hand-tracked grab: loot this close to the hand's line of reach flies to the player.
+const LOOT_PULL_RANGE := 480.0
+const LOOT_PULL_ANGLE := deg_to_rad(16.0)
+const LOOT_PULL_SPEED := 260.0
+const LOOT_PULL_ACCELERATION := 1500.0
 const TELEPORTER_VERTICAL_DISTANCE := 400.0
 const MOUSE_SENSITIVITY := 0.002
 const XR_STOP_SPEED := 1.0 # Dungeon units/s; end the tiny residual tail of movement damping.
@@ -173,6 +178,8 @@ var xr_resolution_scale := 0.85
 var xr_msaa := Viewport.MSAA_4X
 var xr_refresh_rate := 90
 var xr_spotlights := false
+var hand_gestures := true # Quest hand tracking: gesture controls, and off-hand spell signs on top of them
+var hand_spell_signs := true
 const XR_REFRESH_RATES := [72, 80, 90, 96, 100, 120]
 
 
@@ -441,7 +448,7 @@ func enter_webxr() -> void:
 		return
 	webxr.session_mode = "immersive-vr"
 	webxr.requested_reference_space_types = "local-floor, local"
-	webxr.optional_features = "local-floor"
+	webxr.optional_features = "local-floor, hand-tracking"
 	ui.set_webxr_state("Starting VR...", false)
 	if not webxr.initialize():
 		_webxr_failed("Could not request an immersive VR session.")
@@ -465,6 +472,7 @@ func _webxr_started() -> void:
 	xr_rig.name = "XRRig"
 	xr_rig.game = self
 	xr_rig.webxr = true
+	apply_hand_options()
 	add_child(xr_rig)
 	camera.current = false
 	ui.move_to_viewport(xr_rig.ui_viewport)
@@ -505,6 +513,7 @@ func _exit_tree() -> void:
 	MD2Model.clear_cache()
 	Materials.clear_caches()
 	Monster.clear_shared()
+	HandVisual.clear_shared()
 
 
 func player_position() -> Vector3:
@@ -580,6 +589,11 @@ func _init_game() -> void:
 			ui.set_hud_visible(saved_opts.showHud)
 		if saved_opts.get("sky") is bool:
 			sky_enabled = saved_opts.sky
+		if saved_opts.get("handGestures") is bool:
+			hand_gestures = saved_opts.handGestures
+		if saved_opts.get("handSpellSigns") is bool:
+			hand_spell_signs = saved_opts.handSpellSigns
+	apply_hand_options()
 	set_normal_maps_enabled(normal_maps_enabled)
 	set_sky_enabled(sky_enabled)
 	ui.sync_options()
@@ -823,6 +837,12 @@ func set_sky_enabled(enabled: bool) -> void:
 		environment.fog_aerial_perspective = 0.0
 
 
+func apply_hand_options() -> void:
+	if xr_rig != null:
+		xr_rig.gestures_enabled = hand_gestures
+		xr_rig.spell_signs_enabled = hand_spell_signs
+
+
 func saved_game_options() -> Dictionary:
 	return {
 		"normalMaps": normal_maps_enabled,
@@ -837,6 +857,8 @@ func saved_game_options() -> Dictionary:
 		"xrMsaa": xr_msaa,
 		"xrRefreshRate": xr_refresh_rate,
 		"xrSpotlights": xr_spotlights,
+		"handGestures": hand_gestures,
+		"handSpellSigns": hand_spell_signs,
 	}
 
 
@@ -1733,6 +1755,10 @@ func _process(delta: float) -> void:
 		trigger_weapon_attack()
 	if gp.get("interact", false):
 		open_nearby_door()
+	if gp.has("grab_ray") and not open_nearby_door():
+		pull_loot(gp.grab_ray[0], gp.grab_ray[1])
+	if gp.has("cast_spell"):
+		cast_off_hand_spell(gp.cast_spell.spell, gp.cast_spell.ray)
 	if gp.get("cycle_weapon", 0) != 0:
 		cycle_weapon(gp.cycle_weapon)
 	if gp.get("toggle_god_mode", false):
@@ -2075,37 +2101,54 @@ func trigger_weapon_attack() -> void:
 		return
 	if xr_rig == null and not spell_counts.has(gun) and is_weapon_attacking:
 		return
-	if spell_counts.has(gun):
-		if spell_counts[gun] <= 0:
-			audio.play_sound("buttonselect111.wav", 0.5)
-			return
-		spell_counts[gun] -= 1
-		update_player_hud()
+	if spell_counts.has(gun) and not _spend_spell(gun):
+		return
 	if xr_rig == null:
 		is_weapon_attacking = true
 		has_weapon_hit = false
 		weapon_anim_timer = 0.0
 		weapon_anim = Monster.ANIMS.ATTACK
 	vibrate(90, 0.35, 0.2)
-	match gun:
+	if spell_counts.has(gun):
+		has_weapon_hit = true
+		_release_spell(gun, xr_rig.aim_ray() if xr_rig != null else [])
+	else:
+		audio.play_sound(AudioManager.random_sound(SWISH_SOUNDS), 0.5)
+
+
+# Uses up one charge; false (with a dry click) when none are left.
+func _spend_spell(spell: String) -> bool:
+	if spell_counts[spell] <= 0:
+		audio.play_sound("buttonselect111.wav", 0.5)
+		return false
+	spell_counts[spell] -= 1
+	update_player_hud()
+	return true
+
+
+# ray: [origin, direction] of the casting hand; empty casts from the desktop camera.
+func _release_spell(spell: String, ray: Array) -> void:
+	match spell:
 		"MAGIC MISSILE":
-			has_weapon_hit = true
 			audio.play_sound("spell1.wav", 0.7)
-			launch_projectile("MAGIC MISSILE")
+			launch_projectile(spell, ray)
 		"FIREBALL":
-			has_weapon_hit = true
 			audio.play_sound("fireball.wav", 0.8)
-			launch_projectile("FIREBALL")
+			launch_projectile(spell, ray)
 		"LIGHTNING":
-			has_weapon_hit = true
 			audio.play_sound("spell3.wav", 0.8)
-			launch_projectile("LIGHTNING")
+			launch_projectile(spell, ray)
 		"HEALING":
-			has_weapon_hit = true
 			audio.play_sound("spell2.wav", 0.8)
 			cast_healing_spell()
-		_:
-			audio.play_sound(AudioManager.random_sound(SWISH_SOUNDS), 0.5)
+
+
+# A spell sign made with the free hand: casts without switching away from the held weapon.
+func cast_off_hand_spell(spell: String, ray: Array) -> void:
+	if player_dead or (spell == "HEALING" and player_stats.health >= player_stats.maxHealth):
+		return
+	if _spend_spell(spell):
+		_release_spell(spell, ray)
 
 
 func cast_healing_spell() -> void:
@@ -2244,13 +2287,12 @@ func _make_projectile_node(type: String, spawn: Vector3) -> Node3D:
 	return group
 
 
-func launch_projectile(type: String) -> void:
+func launch_projectile(type: String, ray: Array = []) -> void:
 	var def: Dictionary = PROJECTILE_TYPES[type]
 	var look_dir := look_direction()
 	var spawn := camera.position + look_dir * 40.0
 	spawn.y -= 10.0
-	if xr_rig != null:
-		var ray := xr_rig.aim_ray()
+	if not ray.is_empty():
 		look_dir = ray[1]
 		spawn = ray[0] + look_dir * 20.0
 	var slot := fx.acquire_dynamic_light(def.lightColor, def.lightIntensity, def.lightDistance)
@@ -2417,6 +2459,8 @@ func _update_pickups(delta: float, player_pos: Vector3) -> void:
 		if not is_instance_valid(node):
 			continue
 		if pk.state == "ACTIVE":
+			if pk.has("pull_speed"):
+				_pull_pickup(pk, player_pos, delta)
 			if player_pos.distance_squared_to(pk.position) <= PICKUP_DISTANCE * PICKUP_DISTANCE:
 				pk.state = "FLOATING"
 				pk.float_timer = 0.0
@@ -2429,6 +2473,39 @@ func _update_pickups(delta: float, player_pos: Vector3) -> void:
 			node.scale = Vector3.ONE * (pk.base_scale * maxf(0.0, 1.0 - progress))
 			if progress >= 1.0:
 				_remove_pickup(i)
+
+
+# Hand-tracked grab: draws the loot nearest the line of reach to the player. Walls block it.
+func pull_loot(from: Vector3, dir: Vector3) -> bool:
+	var target: Dictionary = {}
+	var best := LOOT_PULL_ANGLE
+	for pk: Dictionary in active_pickups:
+		if pk.state != "ACTIVE" or pk.has("pull_speed") or not is_instance_valid(pk.node):
+			continue
+		var to: Vector3 = pk.position - from
+		if to.length_squared() > LOOT_PULL_RANGE * LOOT_PULL_RANGE:
+			continue
+		var angle := dir.angle_to(to)
+		if angle < best and collision.has_clear_attack_path(from, pk.position + Vector3(0, 12, 0)):
+			best = angle
+			target = pk
+	if target.is_empty():
+		return false
+	target["pull_speed"] = LOOT_PULL_SPEED
+	audio.play_world_sound("treasure.wav", target.position, 0.35)
+	vibrate(60, 0.3, 0.3)
+	return true
+
+
+func _pull_pickup(pk: Dictionary, player_pos: Vector3, delta: float) -> void:
+	pk.pull_speed += LOOT_PULL_ACCELERATION * delta
+	var pos: Vector3 = (pk.position as Vector3).move_toward(player_pos + Vector3(0, -30, 0), pk.pull_speed * delta)
+	(pk.node as Node3D).position += pos - pk.position
+	pk.original_y = (pk.node as Node3D).position.y
+	if ui != null and ui.minimap != null:
+		ui.minimap.pickup_moved(pk, pos)
+	else:
+		pk.position = pos
 
 
 func _collect_pickup(pk: Dictionary) -> void:
@@ -2550,9 +2627,10 @@ func _open_door_instantly(door: Dictionary) -> void:
 		_move_door(door, dy)
 
 
-func open_nearby_door() -> void:
+# Returns whether there was a closed door or container within reach.
+func open_nearby_door() -> bool:
 	if not playing:
-		return
+		return false
 	var player_pos := camera.position
 	var max_sq := 250.0 * 250.0
 	var nearest_door: Dictionary = {}
@@ -2580,6 +2658,7 @@ func open_nearby_door() -> void:
 	if not nearest_chest.is_empty():
 		open_chest(nearest_chest)
 		vibrate(100, 0.25, 0.4)
+	return not (nearest_door.is_empty() and nearest_chest.is_empty())
 
 
 func open_chest(chest: Dictionary, restoring: bool = false) -> void:

@@ -70,6 +70,15 @@ func pickup_removed(pickup: Dictionary) -> void:
 		_pickup_cells.erase(key)
 
 
+func pickup_moved(pickup: Dictionary, position: Vector3) -> void:
+	var changed := _entity_cell(pickup.position) != _entity_cell(position)
+	if changed:
+		pickup_removed(pickup)
+	pickup.position = position
+	if changed:
+		pickup_added(pickup)
+
+
 func _index_entities() -> void:
 	for door: Dictionary in game.doors:
 		_index_entity(_door_cells, door)

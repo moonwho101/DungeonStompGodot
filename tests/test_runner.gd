@@ -57,11 +57,16 @@ func _run_tests() -> void:
 	await _webxr_ui_transition_test()
 	_webxr_input_test()
 	await _xr_locomotion_tests()
+	_hand_gesture_tests()
+	_hand_rig_tests()
+	_hand_action_map_test()
+	_loot_pull_and_off_hand_spell_tests()
 	_sky_option_test()
 
 	TDSModel.clear_cache()
 	MD2Model.clear_cache()
 	Materials.clear_caches()
+	HandVisual.clear_shared()
 
 	print("")
 	print("=== %d passed, %d failed ===" % [_passes, _failures])
@@ -817,6 +822,9 @@ class PickupTestAudio:
 		pass
 
 	func play_sound(_filename: String, _volume: float = 1.0) -> void:
+		pass
+
+	func play_world_sound(_filename: String, _origin: Vector3, _volume: float, _attack_warning := false) -> void:
 		pass
 
 
@@ -2259,6 +2267,430 @@ func _xr_locomotion_tests() -> void:
 	player.free()
 	rig.free()
 	XRServer.remove_tracker(tracker)
+
+
+# ---------------------------------------------------------------------------
+# Hand tracking gestures
+# ---------------------------------------------------------------------------
+
+const HAND_DT := 1.0 / 72.0
+const HAND_HEAD := Vector3(0, 1.667, 0)
+const LEFT_REST := Vector3(-0.2, 1.3, -0.4)
+const RIGHT_REST := Vector3(0.2, 1.3, -0.4)
+
+
+# Plays hand poses into a recogniser and adds up what comes out.
+class GestureScript:
+	var g := HandGestures.new()
+	var head := Transform3D(Basis.IDENTITY, HAND_HEAD)
+	var ctx := {"signs": true}
+	var left := ["relaxed", "flat", LEFT_REST]
+	var right := ["fist", "side", RIGHT_REST]
+	var signs: Array[String] = []
+	var grabs: Array[String] = []
+	var cycles: Array[int] = []
+	var attacks := 0
+	var menus := 0
+	var jumps := 0
+	var last := {}
+
+	func points(is_right: bool) -> PackedVector3Array:
+		var h: Array = right if is_right else left
+		return HandPoseSim.joints(is_right, HandPoseSim.wrist(is_right, h[2], h[1]), h[0]) if h[0] != "" else PackedVector3Array()
+
+	func frame() -> Dictionary:
+		g.left.update(points(false), head.origin, -1.0, HAND_DT)
+		g.right.update(points(true), head.origin, -1.0, HAND_DT)
+		last = g.step(head, ctx, HAND_DT)
+		if last.sign != "":
+			signs.append(last.sign)
+		if last.grab != "":
+			grabs.append(last.grab)
+		if last.cycle != 0:
+			cycles.append(last.cycle)
+		attacks += int(last.attack)
+		menus += int(last.menu)
+		jumps += int(last.jump)
+		return last
+
+	func hold(seconds: float) -> GestureScript:
+		for i in roundi(seconds / HAND_DT):
+			frame()
+		return self
+
+	# Moves a hand (or both) by offset over the given time.
+	func move(hands: Array, offset: Vector3, seconds: float) -> GestureScript:
+		var n := maxi(1, roundi(seconds / HAND_DT))
+		for i in n:
+			for h: Array in hands:
+				h[2] += offset / n
+			frame()
+		return self
+
+
+func _hand_gesture_tests() -> void:
+	print("\n--- Hand gesture tests ---")
+	for is_right in [false, true]:
+		var side := "right" if is_right else "left"
+		var hand := HandGestures.Hand.new(is_right)
+		var at := HandPoseSim.wrist(is_right, RIGHT_REST if is_right else LEFT_REST, "flat")
+		var read := {}
+		for pose: String in HandPoseSim.FINGER_CURLS:
+			hand.reset()
+			hand.update(HandPoseSim.joints(is_right, at, pose), HAND_HEAD, -1.0, HAND_DT)
+			read[pose] = [hand.pinch, hand.fist]
+		check(hand.normal.dot(Vector3.DOWN) > 0.95, "%s palm direction is found from the joints" % side)
+		check(read.fist == [HandGestures.Pinch.NONE, true] and read.pinch == [HandGestures.Pinch.INDEX, false]
+			and read.middle_pinch == [HandGestures.Pinch.MIDDLE, false] and read.relaxed == [HandGestures.Pinch.NONE, false]
+			and read.open == [HandGestures.Pinch.NONE, false], "%s fist, index and middle pinch are told apart (%s)" % [side, read])
+		hand.reset()
+		hand.update(HandPoseSim.joints(is_right, HandPoseSim.wrist(is_right, at.origin, "side"), "fist"), HAND_HEAD, 1.0, HAND_DT)
+		check(hand.pinch == HandGestures.Pinch.NONE, "%s fist is never a pinch, even if the runtime reports one" % side)
+		var grip := HandGestures.grip_transform(hand, 0.0)
+		check((-grip.basis.z).dot(Vector3.UP) > 0.95 and is_equal_approx(grip.basis.determinant(), 1.0)
+			and grip.basis.x.dot(Vector3.RIGHT) > 0.95, "%s fist holds a blade out of its thumb side" % side)
+
+	var g := GestureScript.new()
+	g.left[0] = "pinch"
+	g.frame()
+	check(g.hold(0.1).last.move == Vector2.ZERO, "pinching without dragging stays still")
+	g.move([g.left], Vector3(0, 0, -0.05), 0.2)
+	check(g.last.move.y > 0.4 and g.last.move.y < 0.6 and absf(g.last.move.x) < 0.01 and not g.last.sprint,
+		"dragging the pinch forward walks at an analog speed (%s)" % g.last.move)
+	g.move([g.left], Vector3(0, 0, -0.11), 0.2)
+	check(is_equal_approx(g.last.move.y, 1.0) and g.last.sprint, "dragging further sprints")
+	g.head.basis = Basis(Vector3.UP, PI / 2.0)
+	check(g.frame().move.x > 0.95, "looking left while walking keeps the direction of travel")
+	g.head.basis = Basis.IDENTITY
+	g.left[0] = ""
+	check(g.hold(0.1).last.move.y > 0.9 and g.hold(0.3).last.move == Vector2.ZERO,
+		"walking survives a brief tracking dropout and stops after a longer one")
+
+	g = GestureScript.new()
+	g.left[0] = "middle_pinch"
+	g.frame()
+	g.move([g.left], Vector3(0.06, 0, 0), 0.2)
+	check(g.last.turn > 0.3 and g.last.move == Vector2.ZERO, "middle pinch drag turns without walking")
+
+	g = GestureScript.new()
+	g.left = ["pinch", "face", Vector3(-0.15, 1.4, -0.35)]
+	g.hold(1.0)
+	check(g.menus == 1 and g.last.move == Vector2.ZERO, "palm-to-face pinch opens the menu once")
+	g.ctx.menu = true
+	g.hold(0.5)
+	check(g.menus == 1, "holding the same pinch doesn't close the menu again")
+	g.left[0] = "open"
+	g.hold(0.1)
+	g.left[0] = "pinch"
+	g.hold(0.3)
+	check(g.menus == 2, "a new palm pinch works inside the menu")
+
+	for sign: Array in [["open", "palm"], ["two", "two"], ["horns", "horns"]]:
+		g = GestureScript.new()
+		g.left = [sign[0], "push", LEFT_REST]
+		g.hold(1.0)
+		check(g.signs.is_empty(), "%s sign alone doesn't spend a spell" % sign[1])
+		g.move([g.left], Vector3(-0.02, 0, -0.2), 0.14)
+		check(g.signs == [sign[1]], "%s sign and a push casts once (%s)" % [sign[1], g.signs])
+		g = GestureScript.new()
+		g.left = [sign[0], "push", LEFT_REST]
+		g.hold(0.05).move([g.left], Vector3(-0.02, 0, -0.2), 0.14)
+		check(g.signs.is_empty(), "%s push without charging does nothing" % sign[1])
+	g = GestureScript.new()
+	g.left = ["two", "push", LEFT_REST]
+	g.hold(0.5)
+	g.left[0] = "relaxed"
+	g.move([g.left], Vector3(-0.02, 0, -0.2), 0.14)
+	check(g.signs == ["two"], "a charged sign survives the push blurring the fingers")
+	g = GestureScript.new()
+	g.left = ["open", "heart", Vector3(-0.1, 1.33, -0.18)]
+	g.hold(0.5)
+	check(g.signs.is_empty(), "a hand briefly on the chest doesn't heal")
+	g.hold(2.0)
+	check(g.signs == ["heart"], "holding the palm to the chest heals once (%s)" % [g.signs])
+	g = GestureScript.new()
+	g.ctx.signs = false
+	g.left = ["open", "push", LEFT_REST]
+	g.hold(0.5).move([g.left], Vector3(-0.02, 0, -0.2), 0.14)
+	check(g.signs.is_empty(), "spell signs can be switched off")
+
+	g = GestureScript.new()
+	g.left[0] = "open"
+	g.hold(0.2)
+	g.left[0] = "fist"
+	g.hold(1.0)
+	check(g.grabs == ["left"], "closing an open hand grabs once")
+	g = GestureScript.new()
+	g.hold(0.5)
+	g.move([g.right], Vector3(-0.5, -0.2, 0), 0.2)
+	check(g.grabs.is_empty() and g.attacks == 0 and g.cycles.is_empty() and g.jumps == 0,
+		"swinging the weapon fist triggers nothing else")
+	g.ctx.micro_right = "swipe_right"
+	g.frame()
+	check(g.cycles.is_empty(), "thumb movement on the weapon fist doesn't switch weapons")
+
+	g = GestureScript.new()
+	g.right = ["middle_pinch", "flat", RIGHT_REST]
+	g.hold(0.1)
+	g.right[0] = "relaxed"
+	g.hold(0.1)
+	check(g.cycles == [1], "a middle pinch tap picks the next weapon")
+	g.cycles.clear()
+	g.right[0] = "middle_pinch"
+	g.frame()
+	g.move([g.right], Vector3(-0.12, 0, 0), 0.4)
+	g.right[0] = "relaxed"
+	g.hold(0.1)
+	check(g.cycles == [-1, -1], "dragging a middle pinch scrolls weapons without an extra step (%s)" % [g.cycles])
+
+	g = GestureScript.new()
+	g.ctx.spell_in_hand = true
+	g.right = ["relaxed", "flat", RIGHT_REST]
+	g.hold(0.3)
+	g.right[0] = "pinch"
+	g.hold(0.6)
+	check(g.attacks == 1, "with a spell equipped each pinch casts once")
+	g.right = ["relaxed", "face", RIGHT_REST]
+	g.hold(0.3)
+	g.right[0] = "pinch"
+	g.hold(0.3)
+	check(g.attacks == 1, "Quest's own palm-to-face system pinch never casts")
+	g.right = ["open", "push", RIGHT_REST]
+	g.hold(0.5).move([g.right], Vector3(0.02, 0, -0.2), 0.14)
+	check(g.attacks == 2, "a palm push also casts the equipped spell")
+
+	g = GestureScript.new()
+	g.hold(0.2)
+	g.move([g.left, g.right], Vector3(0, 0.25, 0), 0.14).hold(0.1)
+	check(g.jumps == 1, "flicking both hands up jumps once")
+	g.hold(1.0)
+	g.move([g.right], Vector3(0, 0.25, 0), 0.14)
+	check(g.jumps == 1, "raising one hand doesn't jump")
+
+	g = GestureScript.new()
+	g.hold(0.1)
+	g.ctx.micro_left = "swipe_left"
+	check(is_equal_approx(g.frame().snap_turn, -PI / 4.0), "a left thumb swipe snap-turns")
+	g.ctx.micro_left = "swipe_forward"
+	g.frame()
+	g.ctx.micro_left = ""
+	check(g.frame().move == Vector2(0, 1), "a forward thumb swipe keeps walking")
+	g.ctx.micro_left = "swipe_backward"
+	g.frame()
+	check(g.frame().move == Vector2.ZERO, "a backward thumb swipe stops walking")
+
+
+class HandTestUI:
+	var menu := false
+	var backs := 0
+	func is_menu_visible() -> bool:
+		return menu
+	func toast(_message: String) -> void:
+		pass
+	func on_back_or_resume() -> void:
+		backs += 1
+
+
+class HandTestAudio:
+	func play_sound(_filename: String, _volume: float = 1.0) -> void:
+		pass
+
+
+class HandTestMonster:
+	var dead := false
+	var health := 10.0
+	var position := Vector3.ZERO
+	var bbox := {"min": Vector3.ZERO, "max": Vector3.ZERO}
+
+
+class HandTestGame:
+	var ui := HandTestUI.new()
+	var audio := HandTestAudio.new()
+	var collision := CollisionWorld.new()
+	var camera := Camera3D.new()
+	var monsters: Array = []
+	var world_ready := true
+	var fly_mode := false
+	var gun := "AXE"
+	var swings := 0
+	var hits := 0
+	func is_melee_weapon() -> bool:
+		return gun == "AXE"
+	func current_gun_name() -> String:
+		return gun
+	func on_xr_swing_started(_strength: float) -> void:
+		swings += 1
+	func apply_melee_hit(_m, _dir: Vector3) -> void:
+		hits += 1
+
+
+# The same path a headset uses: XRServer hand trackers -> XRRig.poll() / swing.
+func _hand_rig_tests() -> void:
+	print("\n--- Hand tracking in the XR rig ---")
+	var trackers := [HandPoseSim.make_tracker(false), HandPoseSim.make_tracker(true)]
+	for t: XRHandTracker in trackers:
+		XRServer.add_tracker(t)
+	var show := func(i: int, pose: String, facing: String, at: Vector3) -> void:
+		HandPoseSim.apply(trackers[i], HandPoseSim.joints(i == 1, HandPoseSim.wrist(i == 1, at, facing), pose))
+	var rig := XRRig.new()
+	rig.simulated = true
+	var game := HandTestGame.new()
+	rig.game = game
+	root.add_child(rig)
+	var weapon := Node3D.new()
+	rig.weapon_anchor.add_child(weapon)
+	rig.weapon_tip_local = Vector3(0, 0, -45)
+
+	show.call(0, "relaxed", "flat", LEFT_REST)
+	show.call(1, "fist", "side", RIGHT_REST)
+	rig.poll(HAND_DT, false)
+	check(rig.hand_mode and rig.hand_visuals[1].visible and rig.weapon_anchor.visible,
+		"tracked hands take over from the controllers")
+	check(rig.right_grip.position.distance_to(gestures_palm(rig)) < 0.08 * XRRig.UNITS_PER_METER,
+		"the weapon sits in the fist")
+
+	# A fast sideways swing that loses tracking in the middle, through a monster in front of the player.
+	var monster := HandTestMonster.new()
+	monster.bbox = {"min": Vector3(-12, 60, -90), "max": Vector3(12, 140, -40)}
+	game.monsters = [monster]
+	for i in 10:
+		rig.poll(HAND_DT, false)
+		rig._update_swing(HAND_DT, true)
+	for i in 14:
+		var at := RIGHT_REST + Vector3(-0.7 * i / 13.0, 0, -0.1)
+		if i in [5, 6, 7, 8]:
+			HandPoseSim.apply(trackers[1], PackedVector3Array())
+		else:
+			show.call(1, "fist", "side", at)
+		rig.poll(HAND_DT, false)
+		rig._update_swing(HAND_DT, true)
+	check(game.swings == 1 and game.hits == 1, "a swing survives a tracking dropout and hits once (%d swings, %d hits)" % [game.swings, game.hits])
+
+	game.monsters = []
+	show.call(0, "pinch", "flat", LEFT_REST)
+	rig.poll(HAND_DT, false)
+	show.call(0, "pinch", "flat", LEFT_REST + Vector3(0, 0, -0.1))
+	var walking := rig.poll(HAND_DT, false)
+	check(walking.move_y < -0.9 and not walking.pause_toggle and rig._stick_ring.visible,
+		"pinch and drag reaches the game as forward movement, not as the controller's menu trigger")
+
+	# Aim assist
+	var far := HandTestMonster.new()
+	far.position = Vector3(60, 100, -600)
+	game.monsters = [far]
+	check(rig._assist_aim(Vector3(0, 100, 0), Vector3.FORWARD).is_equal_approx(Vector3(60, 0, -600).normalized()),
+		"hand-aimed spells bend onto a nearby monster")
+	far.position = Vector3(300, 100, -600)
+	check(rig._assist_aim(Vector3(0, 100, 0), Vector3.FORWARD) == Vector3.FORWARD, "aim assist ignores monsters well off the line")
+
+	# Menu
+	game.ui.menu = true
+	show.call(0, "relaxed", "flat", LEFT_REST)
+	rig.poll(HAND_DT, true)
+	show.call(0, "pinch", "face", Vector3(-0.15, 1.4, -0.35))
+	for i in 20:
+		rig.poll(HAND_DT, true)
+	check(game.ui.backs == 1, "the palm pinch goes back / resumes from the menu")
+	game.ui.menu = false
+
+	# Handing over to controllers
+	for t: XRHandTracker in trackers:
+		HandPoseSim.apply(t, PackedVector3Array())
+	for i in 60:
+		rig.poll(HAND_DT, false)
+	check(rig.hand_mode and not rig.hand_visuals[0].visible and not rig.weapon_anchor.visible,
+		"hands out of view hide until they return")
+	var controller := XRControllerTracker.new()
+	controller.type = XRServer.TRACKER_CONTROLLER
+	controller.name = &"right_hand"
+	controller.profile = "/interaction_profiles/oculus/touch_controller"
+	XRServer.add_tracker(controller)
+	controller.set_pose("grip", Transform3D.IDENTITY, Vector3.ZERO, Vector3.ZERO, XRPose.XR_TRACKING_CONFIDENCE_HIGH)
+	rig.poll(HAND_DT, false)
+	check(not rig.hand_mode and rig.weapon_anchor.visible, "picking a controller up switches back to it")
+	show.call(1, "fist", "side", RIGHT_REST)
+	(trackers[1] as XRHandTracker).hand_tracking_source = XRHandTracker.HAND_TRACKING_SOURCE_UNKNOWN
+	rig.poll(HAND_DT, false)
+	check(not rig.hand_mode, "finger data from a held controller isn't mistaken for a bare hand")
+	XRServer.remove_tracker(controller)
+	show.call(1, "fist", "side", RIGHT_REST)
+	rig.gestures_enabled = false
+	rig.poll(HAND_DT, false)
+	check(not rig.hand_mode, "the Hand Gestures option turns gestures off")
+
+	rig.free()
+	game.camera.free()
+	for t: XRHandTracker in trackers:
+		XRServer.remove_tracker(t)
+
+
+func gestures_palm(rig: XRRig) -> Vector3:
+	return rig.gestures.right.palm * XRRig.UNITS_PER_METER
+
+
+func _hand_action_map_test() -> void:
+	var map: OpenXRActionMap = load("res://openxr_action_map.tres")
+	var bound := {}
+	for profile: OpenXRInteractionProfile in map.interaction_profiles:
+		if profile.interaction_profile_path == XRRig.HAND_PROFILE:
+			for b: OpenXRIPBinding in profile.bindings:
+				bound[b.binding_path] = b.action.resource_name
+	var complete := true
+	for name: String in XRRig.MICROGESTURES:
+		var input: String = "tap_thumb" if name == "thumb_tap" else name
+		for side in ["left", "right"]:
+			complete = complete and bound.get("/user/hand/%s/input/%s_meta/click" % [side, input]) == name
+	check(complete, "Meta microgestures are bound for both hands")
+
+
+func _loot_pull_and_off_hand_spell_tests() -> void:
+	print("\n--- Loot pull and off-hand spells ---")
+	var game := HandSpellTestGame.new()
+	game.fx = PickupTestEffects.new()
+	game.audio = PickupTestAudio.new()
+	game.ui = PickupTestUI.new()
+	game.camera = Camera3D.new()
+	for child in [game.fx, game.audio, game.ui, game.camera]:
+		game.add_child(child)
+	game.ui.minimap = Minimap.new()
+	game.ui.minimap.game = game
+	game.camera.position = Vector3(0, 100, 0)
+	var item := Node3D.new()
+	game.add_child(item)
+	item.position = Vector3(0, 40, -400)
+	game.add_pickup(item, item.position, "COIN", Game.PICKUP_DEFINITIONS.COIN)
+	game.ui.minimap._index_entities()
+	check(not game.pull_loot(game.camera.position, Vector3.RIGHT), "reaching the wrong way pulls nothing")
+	check(game.pull_loot(game.camera.position, Vector3(0, -0.15, -1).normalized()), "reaching towards loot pulls it")
+	for i in 20:
+		game._update_pickups(HAND_DT, game.camera.position)
+	check(game.active_pickups.size() == 1 and item.position.z > -400.0 and game.player_stats.xp == 0
+		and game.capture_world_state().dr.size() == 1, "loot in flight isn't collected yet and is still saved")
+	for i in 200:
+		game._update_pickups(HAND_DT, game.camera.position)
+	check(game.active_pickups.is_empty() and game.player_stats.xp == 10
+		and game.ui.minimap._pickup_cells.is_empty(), "pulled loot is collected once and leaves the minimap")
+
+	game.current_gun_index = 0
+	var ray := [Vector3(1, 2, 3), Vector3.LEFT]
+	game.cast_off_hand_spell("FIREBALL", ray)
+	check(game.launched == [["FIREBALL", ray]] and game.spell_counts.FIREBALL == 4 and game.current_gun_name() == "AXE",
+		"an off-hand sign casts along the hand and keeps the weapon equipped")
+	game.spell_counts.FIREBALL = 0
+	game.cast_off_hand_spell("FIREBALL", ray)
+	game.cast_off_hand_spell("HEALING", ray)
+	check(game.launched.size() == 1 and game.spell_counts.FIREBALL == 0 and game.spell_counts.HEALING == 5,
+		"empty spells don't cast and healing isn't wasted at full health")
+	game.ui.minimap.free()
+	game.free()
+
+
+class HandSpellTestGame:
+	extends PickupTestGame
+	var launched: Array = []
+
+	func launch_projectile(type: String, ray: Array = []) -> void:
+		launched.append([type, ray])
 
 
 # ---------------------------------------------------------------------------

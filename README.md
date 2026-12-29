@@ -43,6 +43,7 @@
 | | |
 |---|---|
 | 🥽 **Real VR melee** | Your sword strikes only when its blade crosses a monster mid-swing. It reads the motion of your hand, not a button press. |
+| 🖐️ **Bare-hand sorcery** | Put the controllers down: grip the sword in your fist, throw a Fireball with an open palm, pull loot across the room, and draw spell signs with your free hand. [All gestures](#%EF%B8%8F-hand-tracking-gestures). |
 | 🌐 **Plays in the browser** | WebXR runs on Quest straight from a URL. Share the link and your friends are in the dungeon without installing anything. |
 | 👹 **33 monster types** | Goblins, skeletons, mummies, wraiths, ogres, centaurs, hydras, necromancers, demonesses, dragons, and deeper-level creatures such as Slith, Xenoid, and Chickenman. |
 | 🧠 **Monsters with personalities** | Each monster has one of 8 temperaments: **Brute, Berserker, Coward, Cunning, Show-off, Pack Leader, Drowsy, and Vigilant**. A wounded coward runs. A pack leader brings friends. Spellcasters keep their distance and fire back. |
@@ -122,6 +123,35 @@ The Android export declares Quest 2, Quest 3, Quest 3S and Quest Pro support. [Q
 | X / Y | Previous / next weapon or spell |
 | Left trigger or left menu button | Pause / resume |
 
+### 🖐️ Hand tracking gestures
+
+Put the controllers down and the game switches to your hands; pick them up and it switches back. This works in the native Quest build and, where the browser offers WebXR hand tracking, in Meta Quest Browser. Hand tracking must be enabled in the headset's settings.
+
+| Gesture | Action |
+|---|---|
+| **Swing your right fist** | Strike with the equipped melee weapon |
+| **Left index pinch + drag** | Move, like a thumbstick that appears where you pinch; drag further to sprint |
+| Left middle-finger pinch + drag sideways | Turn |
+| Right index pinch, or right palm push | Cast the equipped spell |
+| Right index pinch (menu open) | Select what the pointer is on |
+| Right middle-finger pinch | Next weapon or spell; hold and drag sideways to scroll through them |
+| Close an open hand | Open a nearby door or chest; otherwise pull the loot you're reaching for |
+| Flick both hands up | Jump |
+| Left palm towards your face + pinch | Menu / back / resume |
+
+**Left-hand spell signs** cast without putting your weapon away. Hold the sign until your palm lights up, then push it at the target:
+
+| Sign | Spell |
+|---|---|
+| Open palm, facing forward | Fireball |
+| Index and middle finger | Magic Missile |
+| Index and little finger ("horns") | Lightning |
+| Open palm held on your chest (no push) | Healing |
+
+**Thumb swipes** along the index finger use Meta's microgestures (native build only): left hand ← → snap-turns 45°, forward keeps you walking and back stops; right hand ← → switches weapons and forward jumps. Tapping the thumb on either hand works like a grab.
+
+Hand-aimed spells bend slightly towards a monster near your aim. Bare hands can't rumble, so hits make the gauntlet glow instead. **Options → Hand Tracking** turns gestures or spell signs off.
+
 **Build and install:** Open [project.godot](project.godot) in Godot **4.7.2**, install the matching export templates, and set the Android SDK and Java SDK paths. In **Project → Export**, choose **`dungeonstomp`** (lowercase) and export a debug APK. With Developer Mode enabled on your Quest and USB debugging authorized, run:
 
 ```sh
@@ -139,6 +169,7 @@ Launch **Dungeon Stomp** from **Unknown Sources**. After installation, it needs 
 - **Sky:** On by default; toggle it in Options. Existing saved preferences are preserved.
 - **Spotlights:** VR Graphics Auto disables spotlights and their halo/core glow on all headsets. Turn Auto off to change “Spotlights and Glow”; the manual choice is saved. Restart to apply. Point lights, combat lights, desktop and WebXR are unchanged.
 - **Tracking:** One tracked meter maps to 60 dungeon units. Swing speed is measured relative to your head, so walking forward with a still sword doesn't count as a swing. Each swing can hit a given monster only once.
+- **Hand tracking:** [HandGestures](scripts/hand_gestures.gd) recognises gestures from joint positions alone, so native Quest, WebXR and PCVR share one implementation; its constants at the top are the tuning knobs. [HandVisual](scripts/hand_visual.gd) draws each gauntlet in one draw call. The manifest requests hand tracking as optional and at `HIGH` frequency (Meta's Fast Motion Mode), because sword swings are fast; it works best in a well-lit room.
 - **Data:** The [data export plugin](addons/data_export/plugin.gd) packs `Assets/`, `bin/`, `Sounds/`, and `Midi/` into the APK, so there's nothing extra to copy to the headset.
 
 </details>
@@ -184,7 +215,8 @@ If an OpenXR runtime and headset are active, Windows starts in **PCVR**. To forc
 | [scripts/game.gd](scripts/game.gd) | Main controller: world building, player, combat, items, saving, and the frame loop |
 | [scripts/monster.gd](scripts/monster.gd) | Monster AI states, personalities, spellcasting, and stats |
 | [scripts/generator.gd](scripts/generator.gd) | Seeded procedural dungeon generator using the same RNG as the browser edition |
-| [scripts/xr_rig.gd](scripts/xr_rig.gd) | OpenXR/WebXR rig, controller-tracked melee, and VR controls |
+| [scripts/xr_rig.gd](scripts/xr_rig.gd) | OpenXR/WebXR rig, controller- and hand-tracked melee, and VR controls |
+| [scripts/hand_gestures.gd](scripts/hand_gestures.gd) · [scripts/hand_visual.gd](scripts/hand_visual.gd) · [scripts/hand_pose_sim.gd](scripts/hand_pose_sim.gd) | Hand gesture recognition, gauntlet rendering, and synthetic hands for tests |
 | [scripts/md2.gd](scripts/md2.gd) · [scripts/tds.gd](scripts/tds.gd) · [scripts/parsers.gd](scripts/parsers.gd) | Runtime loaders for Quake II MD2 models, 3D Studio props, and classic level data |
 | [scripts/effects.gd](scripts/effects.gd) · [scripts/materials.gd](scripts/materials.gd) | Dynamic lights, particles, blood, floating text, and PBR materials |
 | [scripts/audio.gd](scripts/audio.gd) | Positional sound effects and MP3 music |
@@ -303,6 +335,8 @@ godot --xr-mode off --path . -- --no-xr --test-level=long_corridor --autostart -
 ```
 
 `--test-level=<name>` loads `tests/levels/<name>.map` (`--test-level` alone loads `bin/level99.map`). It always starts at the map's `startpos` and never reads or writes your saved run. `--rot=yaw,pitch` only takes effect together with `--pos`. Use `--xr-simulate` instead of `--no-xr` to check the VR view.
+
+Add `--xr-simulate-hands=<left>,<right>` to `--xr-simulate` to show tracked hands holding a gesture, each as `pose` or `pose@facing`; for example `--xr-simulate-hands=horns@push,fist@side`. Poses are `relaxed`, `open`, `fist`, `two`, `horns`, `pinch` and `middle_pinch`; facings are `flat`, `side`, `push`, `face` and `heart`.
 
 | Map | Use |
 |---|---|
