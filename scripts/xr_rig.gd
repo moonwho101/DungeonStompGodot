@@ -39,6 +39,7 @@ const MICROGESTURES := ["swipe_left", "swipe_right", "swipe_forward", "swipe_bac
 const AIM_ASSIST_ANGLE := deg_to_rad(11.0) # hand-aimed spells bend towards a monster this close to the aim line
 const AIM_ASSIST_RANGE := 1800.0
 const SPELL_COLORS := {"MAGIC MISSILE": Color("#38bdf8"), "FIREBALL": Color("#ff6a1a"), "LIGHTNING": Color("#7df9ff"), "HEALING": Color("#4ade80")}
+const MENU_GLOW := Color("#fbbf24")
 const HAND_GLOW := Color("#8fd3ff")
 
 # Weapon fit in the hand. The MD2 frame-0 pose is measured to find the pommel -> tip axis, which is aligned with
@@ -112,6 +113,7 @@ var _was_focused := false
 
 var gestures_enabled := true # options: Hand Gestures / Spell Signs
 var spell_signs_enabled := true
+var stick_strafes := false
 var hand_mode := false # bare hands are driving the rig instead of controllers
 var gestures := HandGestures.new()
 var hand_visuals: Array[HandVisual] = [] # left, right
@@ -836,8 +838,8 @@ func _poll_hands(delta: float, paused: bool) -> Dictionary:
 		weapon_anchor.visible = false # leave the hand free to point
 	elif not _hands_announced:
 		_hands_announced = true
-		game.ui.toast("Hands ready: pinch and drag your left hand to move. All gestures: Menu > Controls")
-	var a := gestures.step(head_xf, {"menu": paused, "spell_in_hand": spell != "", "signs": spell_signs_enabled,
+		game.ui.toast("Hands ready: close your left hand to grab a joystick. Push to walk, sideways to turn.")
+	var a := gestures.step(head_xf, {"menu": paused, "spell_in_hand": spell != "", "signs": spell_signs_enabled, "strafe": stick_strafes,
 		"micro_left": _micro(left_hand), "micro_right": _micro(right_grip)}, delta)
 	_update_pointer(right.tracked and right.pinch == HandGestures.Pinch.INDEX and not right.faces(head_xf.origin))
 	laser.visible = laser.visible and right.tracked
@@ -913,13 +915,16 @@ func _update_hand_visuals(spell: String, delta: float) -> void:
 			charge = 0.0 if hand.fist else 0.6 + 0.4 * charge
 		elif i == 0 and charge > 0.0:
 			color = SPELL_COLORS[HandGestures.SIGN_SPELLS[caster.sign]]
+		elif i == 0 and gestures.menu_progress() > 0.15:
+			color = MENU_GLOW
+			charge = gestures.menu_progress()
 		v.update_pose(hand, _hand_radii[i], UNITS_PER_METER, color, charge, delta)
-	var dragging := gestures.left_mode in [HandGestures.LeftMode.MOVE, HandGestures.LeftMode.TURN] and hand_visuals[0].visible
+	var dragging := gestures.stick.active and hand_visuals[0].visible
 	_stick_ring.visible = dragging
 	_stick_knob.visible = dragging
 	if dragging:
-		_stick_ring.position = gestures.stick_anchor * UNITS_PER_METER
-		_stick_knob.position = gestures.left.pinch_point() * UNITS_PER_METER
+		_stick_ring.position = (gestures.neck + gestures.stick.anchor) * UNITS_PER_METER
+		_stick_knob.position = gestures.left.handle() * UNITS_PER_METER
 
 
 # World-space [origin, direction] for a push or grab: along the arm, pulled towards where the player looks.

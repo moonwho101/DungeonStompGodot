@@ -113,6 +113,7 @@ var _opt_fullscreen: CheckButton
 var _hand_options: VBoxContainer # VR panel only
 var _opt_hands: CheckButton
 var _opt_signs: CheckButton
+var _opt_strafe: CheckButton
 var _opt_tip: Label # keyboard shortcuts; hidden on the VR panel
 var _opt_sens: HSlider
 var _look_sensitivity: PanelContainer
@@ -709,11 +710,12 @@ const GAMEPAD_CONTROLS := [["L-Stick", "Move (L3 Sprint)"], ["R-Stick", "Look (R
 const VR_CONTROLS := [["L-Stick", "Move (click to Sprint)"], ["R-Stick", "Turn"], ["Swing", "Melee Attack"],
 	["R-Trigger", "Cast Spell / Select"], ["A", "Jump"], ["B", "Open Door / Chest / Back"], ["X / Y", "Switch Weapon"],
 	["L-Trigger / Menu", "Menu"]]
-const HAND_CONTROLS := [["L-Pinch + Drag", "Move (further to Sprint)"], ["L-Middle Pinch + Drag", "Turn"],
+const HAND_CONTROLS := [["L-Fist / Pinch + Push", "Walk (further to Sprint)"], ["... Sideways", "Turn"],
+	["R-Pinch + Drag", "Turn (weapon in hand)"],
 	["Swing Fist", "Melee Attack"], ["R-Pinch", "Cast Equipped Spell / Select"],
 	["R-Middle Pinch", "Next Weapon (drag to scroll)"], ["Grab", "Open Door / Chest / Pull Loot"],
-	["Both Hands Up", "Jump"], ["L-Palm to Face + Pinch", "Menu / Back"],
-	["L-Thumb Swipe", "Snap Turn / Auto-walk"], ["R-Thumb Swipe", "Switch Weapon / Jump"]]
+	["Both Hands Up", "Jump"], ["Hold L-Palm to Face", "Menu / Back"],
+	["L-Thumb Swipe", "Snap Turn"], ["R-Thumb Swipe", "Switch Weapon / Jump"]]
 const SIGN_CONTROLS := [["Open Palm + Push", "Fireball"], ["Two Fingers + Push", "Magic Missile"],
 	["Horns + Push", "Lightning"], ["Palm on Chest", "Healing"]]
 
@@ -1289,6 +1291,7 @@ func _build_menu(root: Control) -> void:
 	_opt_invert = _toggle("Invert Look Y")
 	_opt_hands = _toggle("Hand Gestures")
 	_opt_signs = _toggle("Left-Hand Spell Signs")
+	_opt_strafe = _toggle("Left Hand Strafes")
 	_opt_god = _toggle("God Mode")
 	_opt_fly = _toggle("Fly Mode")
 	var columns := HBoxContainer.new()
@@ -1309,6 +1312,7 @@ func _build_menu(root: Control) -> void:
 	_hand_options = _section("Hand Tracking")
 	_hand_options.add_child(_opt_hands)
 	_hand_options.add_child(_opt_signs)
+	_hand_options.add_child(_opt_strafe)
 	var input := _section("Controller")
 	input.add_child(_opt_vibration)
 	input.add_child(_opt_invert)
@@ -1463,6 +1467,11 @@ func _build_menu(root: Control) -> void:
 			game.apply_hand_options()
 			game.save_game_options()
 			sync_options())
+	_opt_strafe.toggled.connect(func(on: bool):
+		if not _syncing:
+			game.hand_stick_strafes = on
+			game.apply_hand_options()
+			game.save_game_options())
 	_opt_signs.toggled.connect(func(on: bool):
 		if not _syncing:
 			game.hand_spell_signs = on
@@ -1593,6 +1602,8 @@ func sync_options() -> void:
 	_opt_hands.button_pressed = game.hand_gestures
 	_opt_signs.button_pressed = game.hand_spell_signs
 	_opt_signs.disabled = not game.hand_gestures
+	_opt_strafe.button_pressed = game.hand_stick_strafes
+	_opt_strafe.disabled = not game.hand_gestures
 	_opt_sens.value = game.gamepad.sensitivity
 	_opt_sens_val.text = "%.1f" % game.gamepad.sensitivity
 	_xr_auto.button_pressed = game.xr_graphics_auto

@@ -4,13 +4,13 @@
 # recognition runs on native Quest, Quest Browser and PCVR, and can be tested without a headset. XRRig feeds it
 # once per frame and applies the result; Meta's native thumb microgestures arrive through step()'s context.
 #
-#   Left hand   pinch + drag           virtual thumbstick (drag further to sprint)
-#               middle pinch + drag    turn
-#               palm to face + pinch   menu
+#   Left hand   fist or pinch          grabs a joystick: push to walk (further to sprint), sideways to turn
+#               open palm to face      menu, held for a moment; never a pinch, which walking would trigger
 #               sign + push            off-hand spell: open palm = Fireball, two fingers = Magic Missile,
 #                                      horns = Lightning; open palm held on the chest = Healing
 #   Right hand  fist                   swings the melee weapon (XRRig), or
 #               pinch / palm push      casts the equipped spell; pinch also clicks in menus
+#               pinch + drag           turns, as a second joystick (with a weapon, or when the left one strafes)
 #               middle pinch           next weapon; drag sideways to scroll through them
 #   Either      open hand -> fist      grab: open a door or chest, or pull loot closer
 #   Both        flick up together      jump
@@ -18,7 +18,6 @@ class_name HandGestures
 extends RefCounted
 
 enum Pinch { NONE, INDEX, MIDDLE }
-enum LeftMode { NONE, MOVE, TURN, MENU }
 
 const PALM := XRHandTracker.HAND_JOINT_PALM
 const WRIST := XRHandTracker.HAND_JOINT_WRIST
@@ -49,16 +48,29 @@ const PINCH_FIST_CLEARANCE := 0.055 # in a fist the thumb also touches the finge
 const NATIVE_PINCH_START := 0.85
 const NATIVE_PINCH_END := 0.35
 
-const PALM_FACING := 0.6 # cosine; the palm looks at the player's face (Quest's own menu gesture)
-const MENU_HOLD := 0.15
+const PALM_FACING := 0.8 # cosine; the right palm looks at the face, which is Quest's own system gesture
+const MENU_FACING := 0.8 # cosines for the menu palm: it faces the player, who is looking at it
+const MENU_GAZE := 0.8
+const MENU_OPEN := 0.3
+const MENU_MAX_SPEED := 0.4
+const MENU_HOLD := 0.7
 
-const STICK_DEADZONE := 0.015
-const STICK_FULL := 0.085
-const SPRINT_START := 0.15
-const SPRINT_END := 0.12
-const STICK_LEASH := 0.18 # the stick's centre follows the hand beyond this, so reversing stays quick
-const TURN_DEADZONE := 0.015
-const TURN_FULL := 0.10
+# Joystick throw in metres, small enough to work from the wrist with the elbow resting.
+const STICK_DEADZONE := 0.012
+const STICK_FULL := 0.06
+const SPRINT_START := 0.10
+const SPRINT_END := 0.08
+const STICK_LEASH := 0.12 # the stick's centre follows the hand beyond this, so reversing stays quick
+const TURN_DEADZONE := 0.018
+const TURN_FULL := 0.075
+const TURN_CURVE := 1.4 # gentle corrections near the centre, full speed at the edge
+const CROSS_AXIS := 0.3 # share of one axis ignored on the other, so walking doesn't veer and turning doesn't creep
+const STICK_RELEASE := 0.08 # rides out flicker in the grip
+const STICK_RESUME := 1.5 # a gripping hand that left the cameras' view this recently keeps its stick centre
+const STICK_GRAB_TIME := 0.25 # closing the hand also counts as a grab this long after the stick starts
+const NECK := Vector3(0.0, -0.08, 0.09) # from the eyes; barely moves when the head turns or nods
+const MAX_HEAD_TURN := deg_to_rad(75.0)
+const MICRO_BLOCK := 0.4 # letting go of the stick slides the thumb just like a swipe
 const SNAP_TURN := deg_to_rad(45.0)
 const WEAPON_STEP := 0.05 # sideways drag per weapon
 const WEAPON_TAP_TIME := 0.4
@@ -110,8 +122,16 @@ class Hand:
 	func pinch_point() -> Vector3:
 		return (joints[THUMB_TIP] + joints[MIDDLE_TIP if pinch == Pinch.MIDDLE else INDEX_TIP]) * 0.5
 
-	func faces(point: Vector3) -> bool:
-		return normal.dot((point - palm).normalized()) > PALM_FACING
+	# The top of an imaginary joystick in the hand. Follows the arm and the wrist but not the fingers, so
+	# changing between pinch and fist doesn't move it.
+	func handle() -> Vector3:
+		return palm + (fingers * 0.05 + across * 0.04) * size
+
+	func gripping() -> bool:
+		return fist or pinch != Pinch.NONE
+
+	func faces(point: Vector3, cosine := PALM_FACING) -> bool:
+		return normal.dot((point - palm).normalized()) > cosine
 
 	func reset() -> void:
 		pinch = Pinch.NONE
@@ -151,6 +171,7 @@ class Hand:
 		else:
 			velocity = Vector3.ZERO
 		_prev_palm = rel
+		var seen_before := _has_prev
 		_has_prev = true
 		_gap = 0.0
 
@@ -159,7 +180,7 @@ class Hand:
 			open_age = 0.0
 		var was_fist := fist
 		fist = mean > (FIST_END if fist else FIST_START)
-		fist_started = fist and not was_fist
+		fist_started = fist and not was_fist and seen_before
 		_update_pinch(native_pinch)
 
 	func _finger_curl(base: int) -> float:
@@ -245,18 +266,86 @@ class SignCaster:
 		return cast
 
 
+# A joystick that appears where a hand grips. Its centre and forward direction belong to the player's body:
+# leaning, looking around and turning on the spot don't push it.
+class Stick:
+	var active := false
+	var anchor := Vector3.ZERO # from the neck
+	var forward := Vector3.FORWARD
+	var offset := Vector2.ZERO # metres; x right, y forward
+	var time := 0.0
+	var _release := 0.0
+	var _resume := 0.0
+
+	func reset() -> void:
+		active = false
+		offset = Vector2.ZERO
+		_resume = 0.0
+
+	func step(hand: Hand, started: bool, allowed: bool, neck: Vector3, look: Vector3, body_turn: float, delta: float) -> void:
+		_resume = maxf(0.0, _resume - delta)
+		time += delta
+		if active or _resume > 0.0:
+			_rotate(body_turn)
+			var twist := forward.signed_angle_to(look, Vector3.UP)
+			if absf(twist) > MAX_HEAD_TURN:
+				_rotate(twist - signf(twist) * MAX_HEAD_TURN)
+		if not allowed:
+			reset()
+			return
+		if not active:
+			if _resume > 0.0 and hand.tracked and hand.gripping():
+				active = true
+			elif started:
+				active = true
+				anchor = hand.handle() - neck
+				forward = look
+				time = 0.0
+			else:
+				return
+			_release = 0.0
+		if not hand.gripping():
+			_release += delta
+			if not hand.tracked or _release > STICK_RELEASE:
+				reset()
+				_resume = 0.0 if hand.tracked else STICK_RESUME
+			return
+		_release = 0.0
+		if not hand.tracked:
+			return
+		var drag := hand.handle() - neck - anchor
+		drag.y = 0.0
+		if drag.length() > STICK_LEASH:
+			anchor += drag - drag.normalized() * STICK_LEASH
+			drag = drag.normalized() * STICK_LEASH
+		offset = Vector2(drag.dot(forward.cross(Vector3.UP)), drag.dot(forward))
+
+	func _rotate(angle: float) -> void:
+		anchor = anchor.rotated(Vector3.UP, angle)
+		forward = forward.rotated(Vector3.UP, angle)
+
+	func turn() -> float:
+		var x := absf(offset.x)
+		return signf(offset.x) * pow(HandGestures._ramp(x, maxf(TURN_DEADZONE, absf(offset.y) * CROSS_AXIS), TURN_FULL), TURN_CURVE)
+
+	func walk() -> float:
+		var y := absf(offset.y)
+		return signf(offset.y) * HandGestures._ramp(y, maxf(STICK_DEADZONE, absf(offset.x) * CROSS_AXIS), STICK_FULL)
+
+
 var left := Hand.new(false)
 var right := Hand.new(true)
 var left_sign := SignCaster.new()
 var right_sign := SignCaster.new()
-var left_mode := LeftMode.NONE
-var stick_anchor := Vector3.ZERO # tracking space, metres
-var stick_offset := Vector2.ZERO # x right, y forward, relative to where the player looks
-var auto_walk := false
+var stick := Stick.new() # left hand
+var turn_stick := Stick.new() # right hand
+var neck := Vector3.ZERO # tracking space, metres
 
 var _sprinting := false
-var _mode_time := 0.0
-var _menu_sent := false
+var _menu_time := 0.0
+var _micro_block := 0.0
+var _prev_look := Vector3.ZERO
+var _prev_azimuth: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var _scrolling := false
 var _scroll_anchor := Vector3.ZERO
 var _scroll_steps := 0
@@ -278,16 +367,16 @@ func reset() -> void:
 func release_actions() -> void:
 	left_sign.reset()
 	right_sign.reset()
-	left_mode = LeftMode.NONE
-	stick_offset = Vector2.ZERO
-	auto_walk = false
+	stick.reset()
+	turn_stick.reset()
 	_sprinting = false
 	_scrolling = false
 	_jump_travel = 0.0
 
 
 # Advances every gesture. head: head pose in tracking space (metres). Call after updating both hands.
-# ctx: menu (bool), spell_in_hand (bool), signs (bool), micro_left / micro_right (native thumb microgesture
+# ctx: menu (bool), spell_in_hand (bool), signs (bool), strafe (bool: the left stick strafes instead of turning),
+# micro_left / micro_right (native thumb microgesture
 # that fired this frame, or "").
 # Returns {move: Vector2 (x right, y forward), sprint, turn, snap_turn (radians, + right), cycle, jump, attack,
 # menu, grab ("", "left", "right"), sign ("" or a SIGN_SPELLS key)}.
@@ -296,17 +385,18 @@ func step(head: Transform3D, ctx: Dictionary, delta: float) -> Dictionary:
 		"attack": false, "menu": false, "grab": "", "sign": ""}
 	_cast_cooldown = maxf(0.0, _cast_cooldown - delta)
 	var in_menu: bool = ctx.get("menu", false)
+	var body_turn := _measure_body_turn(head)
+	_step_menu(head, out, delta)
 	if in_menu:
-		release_actions_except_menu()
-	_step_left_pinch(head, in_menu, out, delta)
-	if in_menu:
+		release_actions()
 		return out
+	_step_sticks(head, ctx, body_turn, out, delta)
 	_step_micro(ctx, out)
 	_step_weapon_scroll(head, out, delta)
 	_step_jump(out, delta)
 
 	var spell_in_hand: bool = ctx.get("spell_in_hand", false)
-	var cast := left_sign.step(left, head, ctx.get("signs", true) and left_mode == LeftMode.NONE, delta)
+	var cast := left_sign.step(left, head, ctx.get("signs", true) and not stick.active, delta)
 	if cast != "":
 		out.sign = cast
 	# The right hand holds the weapon, so there only a palm push counts, and only with a spell equipped.
@@ -318,57 +408,73 @@ func step(head: Transform3D, ctx: Dictionary, delta: float) -> Dictionary:
 		out.attack = _cast_cooldown <= 0.0
 		_cast_cooldown = CAST_COOLDOWN
 
-	if left.fist_started and left.open_age < GRAB_WINDOW and left_mode == LeftMode.NONE:
+	if left.fist_started and left.open_age < GRAB_WINDOW and stick.time < STICK_GRAB_TIME:
 		out.grab = "left"
 	elif spell_in_hand and right.fist_started and right.open_age < GRAB_WINDOW:
 		out.grab = "right"
 	return out
 
 
-func release_actions_except_menu() -> void:
-	var mode := left_mode
-	release_actions()
-	if mode == LeftMode.MENU:
-		left_mode = mode
+# How far the player's whole body turned this frame: only when the head and both hands swing round together.
+# Looking into a turn moves the head and at most one hand.
+func _measure_body_turn(head: Transform3D) -> float:
+	neck = head * NECK
+	var look := _flat_forward(head)
+	var turned := _prev_look.signed_angle_to(look, Vector3.UP) if _prev_look != Vector3.ZERO else 0.0
+	_prev_look = look
+	for i in 2:
+		var hand := left if i == 0 else right
+		var azimuth := Vector3.ZERO
+		if hand.tracked:
+			azimuth = hand.palm - neck
+			azimuth.y = 0.0
+		var prev := _prev_azimuth[i]
+		_prev_azimuth[i] = azimuth
+		if azimuth.length_squared() < 0.0025 or prev.length_squared() < 0.0025:
+			turned = 0.0
+			continue
+		var swung := prev.signed_angle_to(azimuth, Vector3.UP)
+		turned = 0.0 if swung * turned <= 0.0 else signf(turned) * minf(absf(turned), absf(swung))
+	return turned
 
 
-func _step_left_pinch(head: Transform3D, in_menu: bool, out: Dictionary, delta: float) -> void:
-	if left.pinch == Pinch.NONE:
-		left_mode = LeftMode.NONE
+func menu_progress() -> float:
+	return clampf(_menu_time / MENU_HOLD, 0.0, 1.0) if _menu_time < MENU_HOLD else 0.0
+
+
+# Showing yourself an open left palm. Fires once, then waits for the hand to leave the pose.
+func _step_menu(head: Transform3D, out: Dictionary, delta: float) -> void:
+	var showing: bool = left.tracked and not stick.active and not left.gripping() and left.velocity.length() < MENU_MAX_SPEED \
+		and left.curl.max() < MENU_OPEN and left.faces(head.origin, MENU_FACING) \
+		and (-head.basis.z).dot((left.palm - head.origin).normalized()) > MENU_GAZE
+	if not showing:
+		if left.tracked:
+			_menu_time = 0.0
+		return
+	var before := _menu_time
+	_menu_time += delta
+	out.menu = before < MENU_HOLD and _menu_time >= MENU_HOLD
+
+
+func _step_sticks(head: Transform3D, ctx: Dictionary, body_turn: float, out: Dictionary, delta: float) -> void:
+	var look := _flat_forward(head)
+	var strafe: bool = ctx.get("strafe", false)
+	stick.step(left, left.pinch_started or left.fist_started, true, neck, look, body_turn, delta)
+	# With a spell in hand the right pinch casts, so there it only turns when nothing else can.
+	turn_stick.step(right, right.pinch_started and right.pinch == Pinch.INDEX and not right.faces(head.origin),
+		right.pinch != Pinch.MIDDLE and not right.fist and (strafe or not ctx.get("spell_in_hand", false)), neck, look, body_turn, delta)
+	_micro_block = MICRO_BLOCK if stick.active or turn_stick.active else maxf(0.0, _micro_block - delta)
+	out.turn = turn_stick.turn() if turn_stick.active else 0.0
+	if not stick.active:
 		_sprinting = false
-		stick_offset = Vector2.ZERO
-	elif left.pinch_started:
-		_mode_time = 0.0
-		_menu_sent = false
-		if left.pinch == Pinch.INDEX and left.faces(head.origin):
-			left_mode = LeftMode.MENU
-		elif not in_menu:
-			left_mode = LeftMode.MOVE if left.pinch == Pinch.INDEX else LeftMode.TURN
-			stick_anchor = left.pinch_point()
-			auto_walk = false
-	if left_mode == LeftMode.MENU:
-		_mode_time += delta
-		if _mode_time >= MENU_HOLD and not _menu_sent:
-			_menu_sent = true
-			out.menu = true
 		return
-	if auto_walk:
-		out.move = Vector2(0.0, 1.0)
-	if left_mode == LeftMode.NONE or left.joints.is_empty():
-		return
-
-	var point := left.pinch_point()
-	var drag := point - stick_anchor
-	drag.y = 0.0
-	if drag.length() > STICK_LEASH:
-		stick_anchor += drag - drag.normalized() * STICK_LEASH
-		drag = drag.normalized() * STICK_LEASH
-	stick_offset = Vector2(drag.dot(_flat_right(head)), drag.dot(_flat_forward(head)))
-	if left_mode == LeftMode.TURN:
-		out.turn = signf(stick_offset.x) * _ramp(absf(stick_offset.x), TURN_DEADZONE, TURN_FULL)
-		return
-	var reach := stick_offset.length()
-	out.move = stick_offset.normalized() * _ramp(reach, STICK_DEADZONE, STICK_FULL)
+	var reach := stick.offset.y
+	if strafe:
+		reach = stick.offset.length()
+		out.move = stick.offset.normalized() * _ramp(reach, STICK_DEADZONE, STICK_FULL)
+	else:
+		out.move = Vector2(0.0, stick.walk())
+		out.turn = clampf(out.turn + stick.turn(), -1.0, 1.0)
 	_sprinting = reach > (SPRINT_END if _sprinting else SPRINT_START)
 	out.sprint = _sprinting
 
@@ -378,14 +484,12 @@ static func _ramp(v: float, dead: float, full: float) -> float:
 
 
 func _step_micro(ctx: Dictionary, out: Dictionary) -> void:
+	if _micro_block > 0.0:
+		return
 	if _micro_ready(left):
 		match ctx.get("micro_left", ""):
 			"swipe_left": out.snap_turn = -SNAP_TURN
 			"swipe_right": out.snap_turn = SNAP_TURN
-			"swipe_forward":
-				auto_walk = true
-			"swipe_backward":
-				auto_walk = false
 			"thumb_tap": out.grab = "left"
 	if _micro_ready(right):
 		match ctx.get("micro_right", ""):

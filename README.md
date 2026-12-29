@@ -130,14 +130,14 @@ Put the controllers down and the game switches to your hands; pick them up and i
 | Gesture | Action |
 |---|---|
 | **Swing your right fist** | Strike with the equipped melee weapon |
-| **Left index pinch + drag** | Move, like a thumbstick that appears where you pinch; drag further to sprint |
-| Left middle-finger pinch + drag sideways | Turn |
+| **Close your left hand (fist or pinch) and push** | Grab a joystick: forward/back walks where you're looking, further forward sprints, sideways turns, and diagonals do both. Let go to stop |
+| Right index pinch + drag sideways | Turn, as a second stick (with a weapon equipped) |
 | Right index pinch, or right palm push | Cast the equipped spell |
 | Right index pinch (menu open) | Select what the pointer is on |
 | Right middle-finger pinch | Next weapon or spell; hold and drag sideways to scroll through them |
 | Close an open hand | Open a nearby door or chest; otherwise pull the loot you're reaching for |
 | Flick both hands up | Jump |
-| Left palm towards your face + pinch | Menu / back / resume |
+| Hold your open left palm up to your face until it lights up gold | Menu / back / resume |
 
 **Left-hand spell signs** cast without putting your weapon away. Hold the sign until your palm lights up, then push it at the target:
 
@@ -148,9 +148,11 @@ Put the controllers down and the game switches to your hands; pick them up and i
 | Index and little finger ("horns") | Lightning |
 | Open palm held on your chest (no push) | Healing |
 
-**Thumb swipes** along the index finger use Meta's microgestures (native build only): left hand ← → snap-turns 45°, forward keeps you walking and back stops; right hand ← → switches weapons and forward jumps. Tapping the thumb on either hand works like a grab.
+**Thumb swipes** along the index finger use Meta's microgestures (native build only): left hand ← → snap-turns 45°; right hand ← → switches weapons and forward jumps. Tapping the thumb on either hand works like a grab.
 
-Hand-aimed spells bend slightly towards a monster near your aim. Bare hands can't rumble, so hits make the gauntlet glow instead. **Options → Hand Tracking** turns gestures or spell signs off.
+Hand-aimed spells bend slightly towards a monster near your aim. Bare hands can't rumble, so hits make the gauntlet glow instead. **Options → Hand Tracking** turns gestures or spell signs off, and **Left Hand Strafes** switches to a twin-stick layout: the left hand walks and strafes, and a right pinch + drag turns even with a spell equipped (starting the pinch still casts it).
+
+The joystick is small enough to work from the wrist with your elbow resting. Its centre moves with your body, so leaning, looking around and physically turning don't push it.
 
 **Build and install:** Open [project.godot](project.godot) in Godot **4.7.2**, install the matching export templates, and set the Android SDK and Java SDK paths. In **Project → Export**, choose **`dungeonstomp`** (lowercase) and export a debug APK. With Developer Mode enabled on your Quest and USB debugging authorized, run:
 

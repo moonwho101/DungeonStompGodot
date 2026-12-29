@@ -2284,6 +2284,7 @@ class GestureScript:
 	var g := HandGestures.new()
 	var head := Transform3D(Basis.IDENTITY, HAND_HEAD)
 	var ctx := {"signs": true}
+	var body := Transform3D.IDENTITY # moves head and hands together
 	var left := ["relaxed", "flat", LEFT_REST]
 	var right := ["fist", "side", RIGHT_REST]
 	var signs: Array[String] = []
@@ -2296,12 +2297,13 @@ class GestureScript:
 
 	func points(is_right: bool) -> PackedVector3Array:
 		var h: Array = right if is_right else left
-		return HandPoseSim.joints(is_right, HandPoseSim.wrist(is_right, h[2], h[1]), h[0]) if h[0] != "" else PackedVector3Array()
+		return HandPoseSim.joints(is_right, body * HandPoseSim.wrist(is_right, h[2], h[1]), h[0]) if h[0] != "" else PackedVector3Array()
 
 	func frame() -> Dictionary:
-		g.left.update(points(false), head.origin, -1.0, HAND_DT)
-		g.right.update(points(true), head.origin, -1.0, HAND_DT)
-		last = g.step(head, ctx, HAND_DT)
+		var h := body * head
+		g.left.update(points(false), h.origin, -1.0, HAND_DT)
+		g.right.update(points(true), h.origin, -1.0, HAND_DT)
+		last = g.step(h, ctx, HAND_DT)
 		if last.sign != "":
 			signs.append(last.sign)
 		if last.grab != "":
@@ -2350,40 +2352,88 @@ func _hand_gesture_tests() -> void:
 		check((-grip.basis.z).dot(Vector3.UP) > 0.95 and is_equal_approx(grip.basis.determinant(), 1.0)
 			and grip.basis.x.dot(Vector3.RIGHT) > 0.95, "%s fist holds a blade out of its thumb side" % side)
 
-	var g := GestureScript.new()
+	var g: GestureScript
+	for grip in ["pinch", "middle_pinch", "fist"]:
+		for facing in ["flat", "side", "face"]:
+			g = GestureScript.new()
+			g.left[1] = facing
+			g.hold(0.1)
+			g.left[0] = grip
+			g.hold(0.1)
+			var idle: bool = g.last.move == Vector2.ZERO and g.last.turn == 0.0
+			g.move([g.left], Vector3(0, 0, -0.04), 0.15)
+			var walked: Vector2 = g.last.move
+			var straight: bool = g.last.turn == 0.0
+			g.move([g.left], Vector3(0.05, 0, 0), 0.15)
+			check(idle and walked.y > 0.4 and walked.y < 0.9 and straight and g.last.move.y > 0.3 and g.last.turn > 0.2
+				and g.menus == 0, "%s (%s) is one joystick: walk, then walk and turn together, never the menu" % [grip, facing])
+	g = GestureScript.new()
+	g.hold(0.1)
 	g.left[0] = "pinch"
-	g.frame()
-	check(g.hold(0.1).last.move == Vector2.ZERO, "pinching without dragging stays still")
-	g.move([g.left], Vector3(0, 0, -0.05), 0.2)
-	check(g.last.move.y > 0.4 and g.last.move.y < 0.6 and absf(g.last.move.x) < 0.01 and not g.last.sprint,
-		"dragging the pinch forward walks at an analog speed (%s)" % g.last.move)
-	g.move([g.left], Vector3(0, 0, -0.11), 0.2)
-	check(is_equal_approx(g.last.move.y, 1.0) and g.last.sprint, "dragging further sprints")
-	g.head.basis = Basis(Vector3.UP, PI / 2.0)
-	check(g.frame().move.x > 0.95, "looking left while walking keeps the direction of travel")
+	g.hold(0.1).move([g.left], Vector3(0.012, 0, -0.11), 0.2)
+	check(g.last.move.y == 1.0 and g.last.sprint and g.last.turn == 0.0, "a full push that drifts sideways sprints straight")
+	g.left[0] = "fist"
+	g.hold(0.1)
+	check(g.last.move.y == 1.0 and g.grabs.is_empty(), "tightening a pinch into a fist keeps walking")
+	g.head.basis = Basis(Vector3.UP, PI / 3.0)
+	g.hold(0.2)
+	check(g.last.move.y == 1.0 and g.last.turn == 0.0, "looking around while walking doesn't push the stick")
 	g.head.basis = Basis.IDENTITY
 	g.left[0] = ""
 	check(g.hold(0.1).last.move.y > 0.9 and g.hold(0.3).last.move == Vector2.ZERO,
 		"walking survives a brief tracking dropout and stops after a longer one")
-
-	g = GestureScript.new()
-	g.left[0] = "middle_pinch"
-	g.frame()
-	g.move([g.left], Vector3(0.06, 0, 0), 0.2)
-	check(g.last.turn > 0.3 and g.last.move == Vector2.ZERO, "middle pinch drag turns without walking")
-
-	g = GestureScript.new()
-	g.left = ["pinch", "face", Vector3(-0.15, 1.4, -0.35)]
-	g.hold(1.0)
-	check(g.menus == 1 and g.last.move == Vector2.ZERO, "palm-to-face pinch opens the menu once")
-	g.ctx.menu = true
-	g.hold(0.5)
-	check(g.menus == 1, "holding the same pinch doesn't close the menu again")
-	g.left[0] = "open"
-	g.hold(0.1)
-	g.left[0] = "pinch"
+	g.left[0] = "fist"
+	check(g.hold(0.1).last.move.y == 1.0, "a hand that comes back still gripping resumes")
+	g.ctx.micro_left = "swipe_left"
+	g.left[0] = "relaxed"
 	g.hold(0.3)
-	check(g.menus == 2, "a new palm pinch works inside the menu")
+	check(g.last.move == Vector2.ZERO and g.last.snap_turn == 0.0, "letting go stops, and the thumb sliding off isn't a swipe")
+	g.hold(0.3)
+	check(g.last.snap_turn != 0.0, "thumb swipes work again shortly afterwards")
+
+	g = GestureScript.new()
+	g.hold(0.1)
+	g.left[0] = "fist"
+	g.hold(0.1).move([g.left], Vector3(-0.09, 0, 0.008), 0.2)
+	check(g.last.turn < -0.95 and g.last.move == Vector2.ZERO, "pushing sideways turns on the spot without creeping")
+	g.head.basis = Basis(Vector3.UP, 0.7)
+	g.hold(0.2)
+	check(g.last.turn < -0.95, "looking into the turn doesn't cancel it")
+
+	g = GestureScript.new()
+	g.hold(0.1)
+	g.left[0] = "fist"
+	g.hold(0.1).move([g.left], Vector3(0, 0, -0.05), 0.15)
+	var speed: float = g.last.move.y
+	for i in 72:
+		g.body = Transform3D(Basis(Vector3.UP, PI * (i + 1) / 72.0), Vector3(0.4, 0, 0.2) * (i + 1) / 72.0)
+		g.frame()
+	check(absf(g.last.move.y - speed) < 0.15 and absf(g.last.turn) < 0.1,
+		"stepping and physically turning round leaves the stick where it was (%s, turn %.2f)" % [g.last.move, g.last.turn])
+
+	g = GestureScript.new()
+	g.ctx.strafe = true
+	g.right = ["relaxed", "flat", RIGHT_REST]
+	g.hold(0.1)
+	g.left[0] = "fist"
+	g.right[0] = "pinch"
+	g.hold(0.1).move([g.left, g.right], Vector3(0.05, 0, 0), 0.15)
+	check(g.last.move.x > 0.6 and g.last.turn > 0.2, "with strafing on, the left hand strafes and a right pinch turns")
+
+	g = GestureScript.new()
+	g.left = ["open", "face", Vector3(-0.1, 1.5, -0.4)]
+	g.hold(0.4)
+	check(g.menus == 0 and g.g.menu_progress() > 0.4, "a glance at the palm doesn't open the menu yet")
+	g.hold(1.5)
+	check(g.menus == 1, "holding the open palm to the face opens the menu once")
+	g.ctx.menu = true
+	g.hold(1.0)
+	check(g.menus == 1, "keeping it up doesn't close the menu again")
+	g.left[0] = "relaxed"
+	g.hold(0.1)
+	g.left[0] = "open"
+	g.hold(1.0)
+	check(g.menus == 2, "showing the palm again goes back")
 
 	for sign: Array in [["open", "palm"], ["two", "two"], ["horns", "horns"]]:
 		g = GestureScript.new()
@@ -2450,7 +2500,7 @@ func _hand_gesture_tests() -> void:
 	g.right[0] = "pinch"
 	g.hold(0.6)
 	check(g.attacks == 1, "with a spell equipped each pinch casts once")
-	g.right = ["relaxed", "face", RIGHT_REST]
+	g.right = ["relaxed", "face", Vector3(0.1, 1.5, -0.4)]
 	g.hold(0.3)
 	g.right[0] = "pinch"
 	g.hold(0.3)
@@ -2471,13 +2521,6 @@ func _hand_gesture_tests() -> void:
 	g.hold(0.1)
 	g.ctx.micro_left = "swipe_left"
 	check(is_equal_approx(g.frame().snap_turn, -PI / 4.0), "a left thumb swipe snap-turns")
-	g.ctx.micro_left = "swipe_forward"
-	g.frame()
-	g.ctx.micro_left = ""
-	check(g.frame().move == Vector2(0, 1), "a forward thumb swipe keeps walking")
-	g.ctx.micro_left = "swipe_backward"
-	g.frame()
-	check(g.frame().move == Vector2.ZERO, "a backward thumb swipe stops walking")
 
 
 class HandTestUI:
@@ -2572,7 +2615,7 @@ func _hand_rig_tests() -> void:
 	show.call(0, "pinch", "flat", LEFT_REST + Vector3(0, 0, -0.1))
 	var walking := rig.poll(HAND_DT, false)
 	check(walking.move_y < -0.9 and not walking.pause_toggle and rig._stick_ring.visible,
-		"pinch and drag reaches the game as forward movement, not as the controller's menu trigger")
+		"the hand joystick reaches the game as forward movement, not as the controller's menu trigger")
 
 	# Aim assist
 	var far := HandTestMonster.new()
@@ -2587,10 +2630,10 @@ func _hand_rig_tests() -> void:
 	game.ui.menu = true
 	show.call(0, "relaxed", "flat", LEFT_REST)
 	rig.poll(HAND_DT, true)
-	show.call(0, "pinch", "face", Vector3(-0.15, 1.4, -0.35))
-	for i in 20:
+	show.call(0, "open", "face", Vector3(-0.1, 1.5, -0.4))
+	for i in 70:
 		rig.poll(HAND_DT, true)
-	check(game.ui.backs == 1, "the palm pinch goes back / resumes from the menu")
+	check(game.ui.backs == 1, "the open palm goes back / resumes from the menu")
 	game.ui.menu = false
 
 	# Handing over to controllers
