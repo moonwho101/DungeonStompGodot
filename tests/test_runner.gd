@@ -54,6 +54,7 @@ func _run_tests() -> void:
 	_spotlight_option_tests()
 	_minimap_index_tests()
 	await _xr_swing_tests()
+	_xr_swing_open_tests()
 	await _webxr_ui_transition_test()
 	_webxr_input_test()
 	await _xr_locomotion_tests()
@@ -2082,6 +2083,105 @@ func _xr_swing_tests() -> void:
 	check(is_equal_approx(merged3.move_x, 0.4), "merge_input: missing right key kept from left")
 
 
+class SwingOpenTestGame:
+	extends MeleeTestGame
+
+	func drop_treasure(_position: Vector3, _force_drop: bool = false, _name: String = "", _silent: bool = false) -> void:
+		pass
+
+
+class SwingOpenTestAudio:
+	extends PickupTestAudio
+
+	func play_world_sound(_filename: String, _pos: Vector3, _volume: float, _flag: bool = false) -> void:
+		pass
+
+
+# Swings the simulated right hand 60 cm in 0.22 s through the rig's real per-frame update.
+func _swing_rig(rig: XRRig) -> void:
+	var dt := 1.0 / 90.0
+	var rest := rig.right_grip.position
+	for offset in _swing_path(0.6, 0.22, dt):
+		rig.right_grip.position = rest + offset
+		rig.sync_body(dt, true)
+	rig.right_grip.position = rest
+	rig._has_prev_tip = false
+	rig.swing_state = XRRig.new_swing_state()
+
+
+func _xr_swing_open_tests() -> void:
+	print("\n--- XR swing opens doors and containers ---")
+	var game := SwingOpenTestGame.new()
+	game.audio = SwingOpenTestAudio.new()
+	game.ui = GameUI.new()
+	game.camera = Camera3D.new()
+	game.world_root = Node3D.new()
+	root.add_child(game.ui)
+	root.add_child(game.camera)
+	game.add_child(game.audio)
+	game.add_child(game.world_root)
+	game.model_list = Parsers.ModelListParser.new()
+	game.model_list.parse("bin/modellist.dat")
+	game.playing = true
+	var rig := XRRig.new()
+	rig.simulated = true
+	rig.game = game
+	root.add_child(rig)
+	rig.weapon_anchor.add_child(Node3D.new())
+	game.xr_rig = rig
+
+	# Chest ahead (-Z), barrel to the right (+X); a door55-sized door behind (+Z).
+	for placement in [["cdoorclosedchest", Vector3(0, 0, -100)], ["cdoorclosedbarrel", Vector3(100, 0, 0)]]:
+		var inst := Parsers.MapInstance.new()
+		inst.model_name = placement[0]
+		inst.x = placement[1].x
+		inst.y = placement[1].y - 50.0
+		inst.z = placement[1].z
+		game._place_3ds_instance(inst, game.model_list.get_model_by_name(inst.model_name), inst.model_name, {})
+	var chest: Dictionary = game.chests[0]
+	var barrel: Dictionary = game.chests[1]
+	var door := {"position": Vector3(0, 38, 100), "is_open": false, "is_opening": false,
+		"bounds_min": Vector3(-139, 0, 88), "bounds_max": Vector3(139, 240, 111)}
+	game.doors.append(door)
+	var opened := func() -> Array: return [chest.is_open, barrel.is_open, door.is_opening]
+
+	game.current_gun_index = Game.PLAYER_GUNS.find("AXE")
+	game.camera.position = Vector3(0, 100, 150)
+	_swing_rig(rig)
+	check(opened.call() == [false, false, true], "swing opens the door in front but not a chest beyond reach")
+	door.is_opening = false
+	game.camera.position = Vector3(0, 100, 0)
+	game.camera.rotation.y = PI / 2.0
+	_swing_rig(rig)
+	check(opened.call() == [false, false, false], "swing opens nothing the player is not facing")
+	game.camera.rotation.y = 0.0
+	var wall := CollisionWorld.Box.new()
+	wall.min = Vector3(-200, 0, -45)
+	wall.max = Vector3(200, 240, -40)
+	game.collision.boxes.append(wall)
+	_swing_rig(rig)
+	check(opened.call() == [false, false, false], "swing does not open a chest behind a wall")
+	game.collision.boxes.erase(wall)
+	game.collision.boxes_changed()
+	_swing_rig(rig)
+	check(opened.call() == [true, false, false], "swing opens only the faced chest")
+	game.camera.rotation.y = -PI / 2.0
+	game.current_gun_index = Game.PLAYER_GUNS.find("FIREBALL")
+	var charges: int = game.spell_counts["FIREBALL"]
+	_swing_rig(rig)
+	check(opened.call() == [true, true, false] and game.spell_counts["FIREBALL"] == charges,
+		"spell staff swing opens the faced barrel without casting")
+	game.camera.rotation.y = PI
+	game.camera.position.x = 100.0
+	_swing_rig(rig)
+	check(opened.call() == [true, true, true], "swing opens a wide door from off-centre")
+
+	rig.free()
+	game.ui.free()
+	game.camera.free()
+	game.free()
+
+
 # ---------------------------------------------------------------------------
 # WebXR UI transition test (needs process frames → coroutine)
 # ---------------------------------------------------------------------------
@@ -2669,6 +2769,7 @@ class HandTestGame:
 	var monsters: Array = []
 	var world_ready := true
 	var fly_mode := false
+	var player_dead := false
 	var gun := "AXE"
 	var swings := 0
 	var hits := 0
@@ -2713,7 +2814,7 @@ func _hand_rig_tests() -> void:
 	game.monsters = [monster]
 	for i in 10:
 		rig.poll(HAND_DT, false)
-		rig._update_swing(HAND_DT, true)
+		rig._update_swing(HAND_DT, rig._can_swing(true), rig._can_swing(true))
 	for i in 14:
 		var at := RIGHT_REST + Vector3(-0.7 * i / 13.0, 0, -0.1)
 		if i in [5, 6, 7, 8]:
@@ -2721,7 +2822,7 @@ func _hand_rig_tests() -> void:
 		else:
 			show.call(1, "fist", "side", at)
 		rig.poll(HAND_DT, false)
-		rig._update_swing(HAND_DT, true)
+		rig._update_swing(HAND_DT, rig._can_swing(true), rig._can_swing(true))
 	check(game.swings == 1 and game.hits == 1, "a swing survives a tracking dropout and hits once (%d swings, %d hits)" % [game.swings, game.hits])
 
 	game.monsters = []
@@ -2751,9 +2852,10 @@ func _hand_rig_tests() -> void:
 		for i in 60:
 			show.call(1, "open_loose", "push", RIGHT_REST + Vector3(0, 0, 0.12))
 			rig.poll(HAND_DT, false)
-			rig._update_swing(HAND_DT, true)
+			rig._update_swing(HAND_DT, rig._can_swing(true), rig._can_swing(true))
 		if equipped == "AXE":
 			check(not rig.weapon_anchor.visible, "the weapon makes way for a spell charging in its hand")
+			check(not rig._can_swing(true), "pushing out a charged spell is not a swing that opens things")
 		for i in 20:
 			show.call(1, "open_loose", "push", RIGHT_REST + Vector3(0, 0, 0.12 - 0.01 * i))
 			var polled := rig.poll(HAND_DT, false)
@@ -2761,7 +2863,13 @@ func _hand_rig_tests() -> void:
 				thrown[equipped] = polled.cast_spell
 	check(thrown.size() == 2 and thrown.AXE.spell == "FIREBALL" and thrown.LIGHTNING.spell == "LIGHTNING" and thrown.AXE.ray[1].z < -0.8,
 		"a right palm throws a Fireball, or the equipped spell, where it is pushed")
+	rig.gestures.reset()
+	for i in 60:
+		show.call(1, "fist", "side", RIGHT_REST)
+		rig.poll(HAND_DT, false)
+	check(not rig._can_swing(true), "bare hands with a spell equipped have no staff to swing")
 	game.gun = "AXE"
+	check(rig._can_swing(true), "a fist holding a weapon can swing again after casting")
 
 	# Menu
 	game.ui.menu = true
@@ -2788,6 +2896,9 @@ func _hand_rig_tests() -> void:
 	controller.set_pose("grip", Transform3D.IDENTITY, Vector3.ZERO, Vector3.ZERO, XRPose.XR_TRACKING_CONFIDENCE_HIGH)
 	rig.poll(HAND_DT, false)
 	check(not rig.hand_mode and rig.weapon_anchor.visible, "picking a controller up switches back to it")
+	game.gun = "LIGHTNING"
+	check(rig._can_swing(true), "a controller can swing a spell staff")
+	game.gun = "AXE"
 	show.call(1, "fist", "side", RIGHT_REST)
 	(trackers[1] as XRHandTracker).hand_tracking_source = XRHandTracker.HAND_TRACKING_SOURCE_UNKNOWN
 	rig.poll(HAND_DT, false)

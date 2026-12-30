@@ -707,12 +707,12 @@ const KEYBOARD_CONTROLS := [["WASD", "Move"], ["Mouse", "Look"], ["Left Click", 
 const GAMEPAD_CONTROLS := [["L-Stick", "Move (L3 Sprint)"], ["R-Stick", "Look (R3 Level)"], ["RT", "Attack / Cast"],
 	["A", "Jump / Confirm"], ["X", "Open Door / Chest"], ["LB / RB", "Switch Weapon"], ["LT", "Sprint"],
 	["Start", "Menu"]]
-const VR_CONTROLS := [["L-Stick", "Move (click to Sprint)"], ["R-Stick", "Turn"], ["Swing", "Melee Attack"],
+const VR_CONTROLS := [["L-Stick", "Move (click to Sprint)"], ["R-Stick", "Turn"], ["Swing", "Melee Attack / Open"],
 	["R-Trigger", "Cast Spell / Select"], ["A", "Jump"], ["B", "Open Door / Chest / Back"], ["X / Y", "Switch Weapon"],
 	["L-Trigger / Menu", "Menu"]]
 const HAND_CONTROLS := [["L-Fist / Pinch + Push", "Walk (further to Sprint)"], ["... Sideways", "Turn"],
 	["R-Pinch + Drag", "Turn (weapon in hand)"],
-	["Swing Fist", "Melee Attack"], ["R-Pinch", "Cast Equipped Spell / Select"],
+	["Swing Fist", "Melee Attack / Open"], ["R-Pinch", "Cast Equipped Spell / Select"],
 	["R-Middle Pinch", "Next Weapon (drag to scroll)"], ["Grab", "Open Door / Chest / Pull Loot"],
 	["Both Hands Up", "Jump"], ["Hold L-Palm to Face", "Menu / Back"]]
 const SIGN_CONTROLS := [["Open Palm + Push", "Fireball"], ["Two Fingers + Push", "Magic Missile"],
