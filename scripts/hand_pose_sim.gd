@@ -1,5 +1,5 @@
-# Synthetic hand joints for checking gestures without a headset: used by the tests and by
-# --xr-simulate-hands=<left>,<right> (see XRRig). Positions are metres in tracking space.
+# Synthetic hand joints. They stand in for a headset in the tests and with --xr-simulate-hands=<left>,<right>, and
+# draw the hand around a held controller (see XRRig). Positions are metres in tracking space.
 class_name HandPoseSim
 extends RefCounted
 
@@ -72,6 +72,14 @@ static func joints(is_right: bool, wrist: Transform3D, pose: Variant) -> PackedV
 	return out
 
 
+# A fist closed around a handle, relative to the handle's grip pose (see HandGestures.grip_transform).
+static func holding(is_right: bool, tilt: float) -> PackedVector3Array:
+	var fist := joints(is_right, Transform3D.IDENTITY, "fist")
+	var hand := HandGestures.Hand.new(is_right)
+	hand.update(fist, Vector3.ZERO, -1.0, 0.0)
+	return HandGestures.grip_transform(hand, tilt).affine_inverse() * fist
+
+
 # Wrist orientations: "flat" palm down, "side" thumb up (holding a sword), "push" palm forward with the fingers
 # up, "face" palm towards the player with the fingers up, "heart" palm towards the chest with the fingers inwards,
 # "lap" the same but upturned.
@@ -106,5 +114,10 @@ static func apply(tracker: XRHandTracker, points: PackedVector3Array) -> void:
 		else XRHandTracker.HAND_TRACKING_SOURCE_UNOBSTRUCTED
 	for j in points.size():
 		tracker.set_hand_joint_transform(j, Transform3D(Basis.IDENTITY, points[j]))
-		var along := (j - XRHandTracker.HAND_JOINT_INDEX_FINGER_METACARPAL) % 5
-		tracker.set_hand_joint_radius(j, RADII[1] if j < 2 else (RADII[j] if j < 6 else RADII[along + 1]))
+		tracker.set_hand_joint_radius(j, radius(j))
+
+
+static func radius(joint: int) -> float:
+	if joint < 2:
+		return RADII[1]
+	return RADII[joint] if joint < 6 else RADII[(joint - XRHandTracker.HAND_JOINT_INDEX_FINGER_METACARPAL) % 5 + 1]

@@ -182,6 +182,7 @@ var xr_refresh_rate := 90
 var xr_spotlights := false
 var hand_gestures := true # Quest hand tracking: gesture controls, and right-hand spell signs on top of them
 var hand_spell_signs := true
+var always_show_hands := false # draw the hands while controllers, or hands without gestures, are in use
 var hand_stick_strafes := false # left hand joystick sideways: strafe instead of turn
 const XR_REFRESH_RATES := [72, 80, 90, 96, 100, 120]
 
@@ -598,6 +599,8 @@ func _init_game() -> void:
 			hand_spell_signs = saved_opts.handSpellSigns
 		if saved_opts.get("handStickStrafes") is bool:
 			hand_stick_strafes = saved_opts.handStickStrafes
+		if saved_opts.get("alwaysShowHands") is bool:
+			always_show_hands = saved_opts.alwaysShowHands
 	apply_hand_options()
 	set_normal_maps_enabled(normal_maps_enabled)
 	set_sky_enabled(sky_enabled)
@@ -847,6 +850,7 @@ func apply_hand_options() -> void:
 		xr_rig.gestures_enabled = hand_gestures
 		xr_rig.spell_signs_enabled = hand_spell_signs
 		xr_rig.stick_strafes = hand_stick_strafes
+		xr_rig.always_show_hands = always_show_hands
 
 
 func saved_game_options() -> Dictionary:
@@ -866,6 +870,7 @@ func saved_game_options() -> Dictionary:
 		"handGestures": hand_gestures,
 		"handSpellSigns": hand_spell_signs,
 		"handStickStrafes": hand_stick_strafes,
+		"alwaysShowHands": always_show_hands,
 	}
 
 

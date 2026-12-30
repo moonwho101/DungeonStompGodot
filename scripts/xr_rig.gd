@@ -114,12 +114,15 @@ var _was_focused := false
 var gestures_enabled := true # options: Hand Gestures / Spell Signs
 var spell_signs_enabled := true
 var stick_strafes := false
+var always_show_hands := false # also draw the hands while gestures aren't driving the rig
 var microgestures_enabled := false # Meta thumb swipes: snap turn, weapon switch, jump, grab; off while the main gestures are tuned
 var _last_hand_log := ["", ""]
 var hand_mode := false # bare hands are driving the rig instead of controllers
 var gestures := HandGestures.new()
 var hand_visuals: Array[HandVisual] = [] # left, right
 var _hand_radii: Array[PackedFloat32Array] = []
+var _shown_hands: Array[HandGestures.Hand] = [HandGestures.Hand.new(false), HandGestures.Hand.new(true)] # for always_show_hands; never read for gestures
+var _holding_joints: Array[PackedVector3Array] = [] # a hand around each controller, relative to its grip pose
 var _hands_lost_time := 0.0
 var _hands_announced := false
 var _swing_gap := 0.0
@@ -627,6 +630,7 @@ func poll(delta: float, paused: bool) -> Dictionary:
 		return {}
 	if _update_hand_mode(delta):
 		return _poll_hands(delta, paused)
+	_show_passive_hands(delta)
 	var trigger_down := right_aim.get_float("trigger") > 0.6
 	var trigger_just: bool = trigger_down and not _prev_buttons.get("trigger", false)
 	_prev_buttons["trigger"] = trigger_down
@@ -718,6 +722,7 @@ func _build_hands() -> void:
 		var radii := PackedFloat32Array()
 		radii.resize(XRHandTracker.HAND_JOINT_MAX)
 		_hand_radii.append(radii)
+		_holding_joints.append(HandPoseSim.holding(i == 1, HAND_WEAPON_TILT))
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -791,10 +796,14 @@ func _holds_controller(i: int) -> bool:
 
 func _controllers_tracked() -> bool:
 	for i in 2:
-		var c := left_hand if i == 0 else right_grip
-		if c.get_has_tracking_data() and (webxr or _holds_controller(i)):
+		if _controller_tracked(i):
 			return true
 	return false
+
+
+func _controller_tracked(i: int) -> bool:
+	var c := left_hand if i == 0 else right_grip
+	return c.get_has_tracking_data() and (webxr or _holds_controller(i))
 
 
 # Reads both hands and decides whether they or the controllers are in charge. Returns hand_mode.
@@ -969,6 +978,28 @@ func _update_hand_visuals(spell: String, delta: float) -> void:
 	if dragging:
 		_stick_ring.position = (gestures.neck + gestures.stick.anchor) * UNITS_PER_METER
 		_stick_knob.position = gestures.left.handle() * UNITS_PER_METER
+
+
+# The Always Show Hands option: draws the hands while the controllers' half of poll() is in charge. Bare hands
+# keep their tracked fingers; a held controller gets a fist closed around it.
+func _show_passive_hands(delta: float) -> void:
+	for i in 2:
+		var v := hand_visuals[i]
+		if not always_show_hands:
+			v.visible = false
+			continue
+		var joints := _read_hand(i)
+		if joints.is_empty() and (simulated or _controller_tracked(i)):
+			var grip := (left_hand if i == 0 else right_grip).transform.orthonormalized()
+			grip.origin /= UNITS_PER_METER
+			joints = grip * _holding_joints[i]
+			for j in joints.size():
+				_hand_radii[i][j] = HandPoseSim.radius(j)
+		var hand := _shown_hands[i]
+		hand.update(joints, head.position / UNITS_PER_METER, -1.0, delta)
+		v.visible = hand.lost_time < HandGestures.TRACKING_GRACE
+		if v.visible:
+			v.update_pose(hand, _hand_radii[i], UNITS_PER_METER, HAND_GLOW, 0.0, delta)
 
 
 # World-space [origin, direction] for a push or grab: along the arm, pulled towards where the player looks.

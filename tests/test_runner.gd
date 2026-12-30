@@ -214,6 +214,12 @@ func _xr_graphics_option_tests() -> void:
 	game.ui._xr_refresh.value = Game.XR_REFRESH_RATES.find(96)
 	check(game.xr_refresh_rate == 96, "manual refresh slider updates saved setting")
 	game.ui._xr_auto.button_pressed = true
+	game.hand_gestures = false
+	game.ui.sync_options()
+	check(not game.ui._opt_show_hands.disabled and not game.ui._opt_show_hands.button_pressed,
+		"Always Show Hands is available, and off, without gestures")
+	game.ui._opt_show_hands.button_pressed = true
+	check(game.always_show_hands and game.saved_game_options().alwaysShowHands, "Always Show Hands is saved")
 	var saved := game.saved_game_options()
 	var restored := Game.new()
 	restored.load_xr_graphics_options(saved)
@@ -2908,6 +2914,34 @@ func _hand_rig_tests() -> void:
 	rig.gestures_enabled = false
 	rig.poll(HAND_DT, false)
 	check(not rig.hand_mode, "the Hand Gestures option turns gestures off")
+
+	# Always Show Hands, with the hands and then a controller while gestures are off
+	rig.simulated = false
+	check(not rig.hand_visuals[1].visible, "hands stay hidden without gestures by default")
+	rig.always_show_hands = true
+	show.call(1, "pinch", "flat", RIGHT_REST)
+	var idle := rig.poll(HAND_DT, false)
+	check(rig.hand_visuals[1].visible and not rig.hand_visuals[0].visible and not rig.hand_mode
+		and not idle.attack and rig.gestures.right.pinch == HandGestures.Pinch.NONE,
+		"Always Show Hands draws tracked hands without acting on their gestures")
+	HandPoseSim.apply(trackers[1], PackedVector3Array())
+	for i in 30:
+		rig.poll(HAND_DT, false)
+	check(not rig.hand_visuals[1].visible, "a shown hand hides when tracking is lost")
+	XRServer.add_tracker(controller)
+	for gestures_on in [false, true]:
+		rig.gestures_enabled = gestures_on
+		var held := Transform3D(Basis.from_euler(Vector3(0.5, 0.3, -0.2)), Vector3(0.3, 1.1, -0.5) * XRRig.UNITS_PER_METER)
+		rig.right_grip.transform = held
+		rig.poll(HAND_DT, false)
+		var fit := HandGestures.grip_transform(rig._shown_hands[1], XRRig.HAND_WEAPON_TILT)
+		fit.origin *= XRRig.UNITS_PER_METER
+		check(rig.hand_visuals[1].visible and rig._shown_hands[1].fist and not rig.hand_mode and fit.is_equal_approx(held),
+			"a fist closes around a held controller (gestures %s)" % ("on" if gestures_on else "off"))
+	rig.always_show_hands = false
+	rig.poll(HAND_DT, false)
+	check(not rig.hand_visuals[1].visible, "turning Always Show Hands off hides them again")
+	XRServer.remove_tracker(controller)
 
 	rig.free()
 	game.camera.free()

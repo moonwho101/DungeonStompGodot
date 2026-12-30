@@ -150,7 +150,7 @@ The left hand moves you; the right hand fights and casts.
 | Index and little finger ("horns") | Lightning |
 | Open palm held over your heart, on or in front of your chest (no push) | Healing, if you are hurt |
 
-Hand-aimed spells bend slightly towards a monster near your aim. Bare hands can't rumble, so hits make the gauntlet glow instead. **Options → Hand Tracking** turns gestures or spell signs off, and **Left Hand Strafes** switches to a twin-stick layout: the left hand walks and strafes, and a right pinch + drag turns even with a spell equipped (starting the pinch still casts it).
+Hand-aimed spells bend slightly towards a monster near your aim. Bare hands can't rumble, so hits make the gauntlet glow instead. **Options → Hand Tracking** turns gestures or spell signs off, and **Left Hand Strafes** switches to a twin-stick layout: the left hand walks and strafes, and a right pinch + drag turns even with a spell equipped (starting the pinch still casts it). **Always Show Hands** (off by default) also draws the gauntlets when gestures aren't in use: closed around the controllers you hold, or following your bare hands with gestures turned off.
 
 The joystick is small enough to work from the wrist with your elbow resting. Its centre moves with your body, so leaning, looking around and physically turning don't push it.
 

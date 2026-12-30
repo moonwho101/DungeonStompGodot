@@ -114,6 +114,7 @@ var _hand_options: VBoxContainer # VR panel only
 var _opt_hands: CheckButton
 var _opt_signs: CheckButton
 var _opt_strafe: CheckButton
+var _opt_show_hands: CheckButton
 var _opt_tip: Label # keyboard shortcuts; hidden on the VR panel
 var _opt_sens: HSlider
 var _look_sensitivity: PanelContainer
@@ -1291,6 +1292,7 @@ func _build_menu(root: Control) -> void:
 	_opt_hands = _toggle("Hand Gestures")
 	_opt_signs = _toggle("Spell Signs")
 	_opt_strafe = _toggle("Left Hand Strafes")
+	_opt_show_hands = _toggle("Always Show Hands")
 	_opt_god = _toggle("God Mode")
 	_opt_fly = _toggle("Fly Mode")
 	var columns := HBoxContainer.new()
@@ -1312,6 +1314,7 @@ func _build_menu(root: Control) -> void:
 	_hand_options.add_child(_opt_hands)
 	_hand_options.add_child(_opt_signs)
 	_hand_options.add_child(_opt_strafe)
+	_hand_options.add_child(_opt_show_hands)
 	var input := _section("Controller")
 	input.add_child(_opt_vibration)
 	input.add_child(_opt_invert)
@@ -1471,6 +1474,11 @@ func _build_menu(root: Control) -> void:
 			game.hand_stick_strafes = on
 			game.apply_hand_options()
 			game.save_game_options())
+	_opt_show_hands.toggled.connect(func(on: bool):
+		if not _syncing:
+			game.always_show_hands = on
+			game.apply_hand_options()
+			game.save_game_options())
 	_opt_signs.toggled.connect(func(on: bool):
 		if not _syncing:
 			game.hand_spell_signs = on
@@ -1603,6 +1611,7 @@ func sync_options() -> void:
 	_opt_signs.disabled = not game.hand_gestures
 	_opt_strafe.button_pressed = game.hand_stick_strafes
 	_opt_strafe.disabled = not game.hand_gestures
+	_opt_show_hands.button_pressed = game.always_show_hands
 	_opt_sens.value = game.gamepad.sensitivity
 	_opt_sens_val.text = "%.1f" % game.gamepad.sensitivity
 	_xr_auto.button_pressed = game.xr_graphics_auto
