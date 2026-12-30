@@ -395,7 +395,9 @@ func _setup_scene() -> void:
 
 	fx = Effects.new()
 	fx.name = "Effects"
-	if xr_rig != null and not xr_rig.simulated and not xr_rig.webxr:
+	if OS.has_feature("web"):
+		fx.render_spotlights = false
+	elif xr_rig != null and not xr_rig.simulated and not xr_rig.webxr:
 		fx.render_spotlights = selected_xr_spotlights()
 	fx.render_lamp_lights = performance_options.disable != "lamp-lights"
 	fx.render_dynamic_lights = performance_options.disable != "dynamic-lights"
