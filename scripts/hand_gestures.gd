@@ -452,8 +452,7 @@ func release_actions() -> void:
 
 # Advances every gesture. head: head pose in tracking space (metres). Call after updating both hands.
 # ctx: menu (bool), spell_in_hand (bool), signs (bool), strafe (bool: the left stick strafes instead of turning),
-# micro_left / micro_right (native thumb microgesture
-# that fired this frame, or "").
+# micro_left / micro_right (native thumb microgesture that fired this frame, or "").
 # Returns {move: Vector2 (x right, y forward), sprint, turn, snap_turn (radians, + right), cycle, jump, attack,
 # menu, grab ("", "left", "right"), sign ("" or the SIGN_SPELLS key the right hand cast)}.
 func step(head: Transform3D, ctx: Dictionary, delta: float) -> Dictionary:
@@ -477,8 +476,9 @@ func step(head: Transform3D, ctx: Dictionary, delta: float) -> Dictionary:
 	if out.sign != "":
 		_pinch_waiting = false
 	elif spell_in_hand and pinched:
-		out.attack = _cast_cooldown <= 0.0
-		_cast_cooldown = CAST_COOLDOWN
+		if _cast_cooldown <= 0.0:
+			out.attack = true
+			_cast_cooldown = CAST_COOLDOWN
 		caster.reset()
 
 	if left.fist_started and left.open_age < GRAB_WINDOW and stick.time < STICK_GRAB_TIME:
@@ -535,7 +535,7 @@ func _step_menu(head: Transform3D, out: Dictionary, delta: float) -> void:
 		and left.curl.max() < MENU_OPEN and left.faces(head.origin, MENU_FACING) \
 		and (-head.basis.z).dot((left.palm - head.origin).normalized()) > MENU_GAZE
 	if not showing:
-		if left.tracked:
+		if left.tracked or left.lost_time > TRACKING_GRACE:
 			_menu_time = 0.0
 		return
 	var before := _menu_time

@@ -2544,6 +2544,16 @@ func _hand_gesture_tests() -> void:
 	g.left[0] = "open"
 	g.hold(1.0)
 	check(g.menus == 2, "showing the palm again goes back")
+	g = GestureScript.new()
+	g.left = ["open", "face", Vector3(-0.1, 1.5, -0.4)]
+	g.hold(0.5)
+	g.left[0] = ""
+	g.hold(1.0)
+	g.left[0] = "open"
+	g.hold(0.5)
+	check(g.menus == 0, "a palm that left view starts its hold over")
+	g.hold(0.4)
+	check(g.menus == 1, "and still opens the menu once held long enough")
 
 	for sign: Array in [["open", "palm"], ["open_loose", "palm"], ["two", "two"], ["two_loose", "two"], ["horns", "horns"], ["horns_loose", "horns"]]:
 		# [start, push distance, seconds]: arm out, drawn back near the body, and a gentle push
@@ -2613,6 +2623,14 @@ func _hand_gesture_tests() -> void:
 	g.right[0] = "pinch"
 	g.hold(0.6)
 	check(g.attacks == 1, "with a spell equipped each pinch casts once")
+	var rapid := GestureScript.new()
+	rapid.ctx.spell_in_hand = true
+	for i in 8:
+		rapid.right = ["relaxed", "flat", RIGHT_REST]
+		rapid.hold(0.07)
+		rapid.right[0] = "pinch"
+		rapid.hold(0.11)
+	check(rapid.attacks >= 4, "pinching faster than the cooldown keeps casting (%d of 8)" % rapid.attacks)
 	g.right = ["relaxed", "face", Vector3(0.1, 1.5, -0.4)]
 	g.hold(0.3)
 	g.right[0] = "pinch"
