@@ -773,6 +773,24 @@ func _generator_settings_tests() -> void:
 	(keypad.find_child("SeedKeyClear", true, false) as Button).pressed.emit()
 	(keypad.find_child("SeedKeyBackspace", true, false) as Button).pressed.emit()
 	check(ui._gen_seed.text == "" and game.saved_options.seed == null, "number pad clears seed for random generation")
+	ui._on_back()
+	ui.set_current_seed("00042")
+	check(ui._gen_current_seed.text == "00042" and not ui._btn_use_seed.disabled and ui._gen_seed.text == "",
+		"generator shows the current dungeon's seed without choosing it")
+	ui._btn_use_seed.pressed.emit()
+	check(ui._gen_seed.text == "00042" and game.gen_options.seed == "00042" and game.saved_options.seed == "00042",
+		"use current seed fills in and saves the exact seed")
+	check(ui._gen_summary.text == "Generate builds the dungeon from seed 00042.", "generator says it will build from the chosen seed")
+	ui.set_current_seed("")
+	check(ui._gen_current_seed.text == "Unavailable" and ui._btn_use_seed.disabled and ui._gen_seed.text == "00042",
+		"an unknown current seed can't be used and leaves the chosen seed alone")
+	ui._gen_size.value = 400
+	ui._gen_weapon_progression.button_pressed = true
+	ui._btn_gen_reset.pressed.emit()
+	check(ui._gen_size.value == 225 and ui._gen_size_val.text == "225" and ui._gen_seed.text == ""
+		and not ui._gen_weapon_progression.button_pressed and game.gen_options == Game.DEFAULT_GEN_OPTIONS
+		and game.saved_options == Game.DEFAULT_GEN_OPTIONS, "reset restores and saves the default generator settings")
+	check(ui._gen_summary.text == "Generate builds a new random dungeon.", "generator says it will build a random dungeon without a seed")
 	ui.free()
 	game.free()
 	restored.free()

@@ -130,7 +130,8 @@ var unlocked_weapons: Array = DEFAULT_WEAPONS.duplicate()
 var spell_counts := {"MAGIC MISSILE": 5, "FIREBALL": 5, "LIGHTNING": 5, "HEALING": 5}
 var current_gun_index := 0
 var dungeon_depth := 1
-var gen_options := {"numObjectsToPlace": 225, "seed": null, "weaponProgression": false}
+const DEFAULT_GEN_OPTIONS := {"numObjectsToPlace": 225, "seed": null, "weaponProgression": false}
+var gen_options := DEFAULT_GEN_OPTIONS.duplicate()
 var normal_maps_enabled := true
 var sky_enabled := true
 var _space_sky: SpaceSky # created the first time the sky is turned on, so its panorama bake costs nothing when off

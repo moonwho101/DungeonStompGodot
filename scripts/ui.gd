@@ -6,6 +6,7 @@ const AMBER := Color("#f59e0b")
 const WEAPON_READY := Color("#4ade80")
 const SPELL_EMPTY := Color("#f87171")
 const SHOW_DEBUG_PANEL := false # top-left info panel (mode, position, depth, objects); set false to hide it
+const RANDOM_SEED_TEXT := "Random"
 const WEB_MENU_SCALE := 3.0 # web build only: the browser canvas is much smaller than the 4K layout, so enlarge the menu
 
 const VIGNETTE_SHADER := """
@@ -96,10 +97,15 @@ var _controls_flat: HBoxContainer
 var _controls_vr: HBoxContainer
 var _btn_generate: Button
 var _btn_gen_back: Button
+var _btn_gen_reset: Button
 var _gen_size: HSlider
 var _gen_size_val: Label
 var _gen_seed: LineEdit
 var _gen_seed_display: Label
+var _gen_current_seed: Label
+var _gen_summary: Label
+var _btn_use_seed: Button
+var _known_seed := "" # the loaded dungeon's seed, "" when it isn't known
 var _gen_weapon_progression: CheckButton
 var _opt_normal: CheckButton
 var _opt_sky: CheckButton
@@ -1053,6 +1059,13 @@ func _slider_block(field: Array, slider: HSlider) -> PanelContainer:
 	return panel
 
 
+func _card(content: Control) -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", _style(Color(1, 1, 1, 0.035), Color(1, 1, 1, 0.07), 1, 8, 14, 10))
+	panel.add_child(content)
+	return panel
+
+
 func _view_header(text: String) -> VBoxContainer:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
@@ -1184,11 +1197,12 @@ func _build_menu(root: Control) -> void:
 	var gen := VBoxContainer.new()
 	gen.add_theme_constant_override("separation", 12)
 	gen.add_child(_view_header("Dungeon Generator"))
+	gen.add_child(_tip("A seed is a code for a dungeon's layout. Same seed + same settings = same dungeon."))
 	var gen_columns := HBoxContainer.new()
 	gen_columns.add_theme_constant_override("separation", 18)
-	var layout := _section("Dungeon")
+	var layout := _section("Settings")
 	layout.custom_minimum_size.x = 300
-	var size_row := _field_label("Rooms / Objects", "225")
+	var size_row := _field_label("Dungeon Size", "225")
 	_gen_size_val = size_row[1]
 	_gen_size = _slider(150, 600, 25)
 	_gen_size.value = 225
@@ -1198,24 +1212,38 @@ func _build_menu(root: Control) -> void:
 			game.save_generation_options({"numObjectsToPlace": int(v)}))
 	layout.add_child(_slider_block(size_row, _gen_size))
 	_gen_weapon_progression = _toggle("Weapon Progression")
-	_gen_weapon_progression.tooltip_text = "Start with two weapons; unlock one per depth. Rare finds can come from the next tier."
 	_gen_weapon_progression.toggled.connect(func(on: bool):
 		if not _syncing:
 			game.save_generation_options({"weaponProgression": on}))
-	layout.add_child(_gen_weapon_progression)
-	var progression_hint := _label("Start with two weapons; unlock more as you descend.", _font, 15, Color("#cbd5e1"))
+	# The toggle shares one card with its description, so the card draws the background instead of the toggle.
+	var toggle_clear := _style(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 8, 14, 6)
+	_gen_weapon_progression.add_theme_stylebox_override("normal", toggle_clear)
+	_gen_weapon_progression.add_theme_stylebox_override("pressed", toggle_clear)
+	var progression_hint := _label("Find basic weapons first. Each deeper dungeon adds a stronger one.",
+		_font, 15, Color("#cbd5e1"))
 	progression_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	layout.add_child(progression_hint)
+	var hint_margin := MarginContainer.new()
+	hint_margin.add_theme_constant_override("margin_left", 14)
+	hint_margin.add_theme_constant_override("margin_right", 14)
+	hint_margin.add_theme_constant_override("margin_bottom", 10)
+	hint_margin.add_child(progression_hint)
+	var progression_box := VBoxContainer.new()
+	progression_box.add_theme_constant_override("separation", 2)
+	progression_box.add_child(_gen_weapon_progression)
+	progression_box.add_child(hint_margin)
+	var progression_card := PanelContainer.new()
+	progression_card.add_theme_stylebox_override("panel", _style(Color(1, 1, 1, 0.035), Color(1, 1, 1, 0.07), 1, 8))
+	progression_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	progression_card.add_child(progression_box)
+	layout.add_child(progression_card)
 	gen_columns.add_child(layout)
 	var seed_section := _section("Seed")
 	seed_section.custom_minimum_size.x = 300
 	var seed_box := VBoxContainer.new()
 	seed_box.add_theme_constant_override("separation", 8)
-	var seed_row := _field_label("Seed", "optional")
-	(seed_row[1] as Label).add_theme_color_override("font_color", MUTED)
-	seed_box.add_child(seed_row[0])
+	seed_box.add_child(_label("New Seed", _font, 17, TEXT))
 	_gen_seed = LineEdit.new()
-	_gen_seed.placeholder_text = "Leave empty for random"
+	_gen_seed.placeholder_text = RANDOM_SEED_TEXT
 	_gen_seed.max_length = 32
 	_gen_seed.add_theme_font_override("font", _font)
 	_gen_seed.add_theme_font_size_override("font_size", 17)
@@ -1225,6 +1253,7 @@ func _build_menu(root: Control) -> void:
 	_gen_seed.add_theme_stylebox_override("normal", _style(Color(0, 0, 0, 0.35), Color(1, 1, 1, 0.15), 1, 6, 12, 9))
 	_gen_seed.add_theme_stylebox_override("focus", _focus_ring(6))
 	_gen_seed.text_changed.connect(func(text: String):
+		_update_gen_summary()
 		if not _syncing:
 			game.save_generation_options({"seed": text.strip_edges()}))
 	_gen_seed.custom_minimum_size.y = 46
@@ -1235,21 +1264,38 @@ func _build_menu(root: Control) -> void:
 	seed_keypad_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	seed_keypad_button.pressed.connect(_on_open_seed_keypad)
 	seed_buttons.add_child(seed_keypad_button)
-	var seed_clear_button := _menu_button("Clear")
+	var seed_clear_button := _menu_button("Random")
 	seed_clear_button.name = "SeedClear"
 	seed_clear_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	seed_clear_button.pressed.connect(_on_seed_key.bind("Clear"))
 	seed_buttons.add_child(seed_clear_button)
 	seed_box.add_child(seed_buttons)
-	var seed_hint := _label("Reuse a seed to recreate a dungeon.", _font, 15, Color("#cbd5e1"))
-	seed_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	seed_box.add_child(seed_hint)
-	var seed_panel := PanelContainer.new()
-	seed_panel.add_theme_stylebox_override("panel", _style(Color(1, 1, 1, 0.035), Color(1, 1, 1, 0.07), 1, 8, 14, 10))
-	seed_panel.add_child(seed_box)
-	seed_section.add_child(seed_panel)
+	seed_section.add_child(_card(seed_box))
+	var current_box := VBoxContainer.new()
+	current_box.add_theme_constant_override("separation", 8)
+	var current_row := _field_label("Current Seed", "Unavailable")
+	(current_row[0].get_child(0) as Label).size_flags_horizontal = Control.SIZE_FILL
+	_gen_current_seed = current_row[1]
+	_gen_current_seed.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_gen_current_seed.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_gen_current_seed.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	(current_row[0] as HBoxContainer).add_theme_constant_override("separation", 12)
+	current_box.add_child(current_row[0])
+	_btn_use_seed = _menu_button("Use Current Seed")
+	_btn_use_seed.pressed.connect(_on_use_current_seed)
+	current_box.add_child(_btn_use_seed)
+	seed_section.add_child(_card(current_box))
 	gen_columns.add_child(seed_section)
 	gen.add_child(gen_columns)
+	var summary_box := VBoxContainer.new()
+	summary_box.add_theme_constant_override("separation", 2)
+	_gen_summary = _label("", _font_bold, 17, GOLD)
+	_gen_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_gen_summary.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	summary_box.add_child(_gen_summary)
+	summary_box.add_child(_tip("It replaces the dungeon you are in now and keeps your hero.\nNew Game and deeper levels also use these settings."))
+	gen.add_child(summary_box)
+	_update_gen_summary()
 	var gen_buttons := HBoxContainer.new()
 	gen_buttons.add_theme_constant_override("separation", 10)
 	_btn_gen_back = _menu_button("Back")
@@ -1257,7 +1303,11 @@ func _build_menu(root: Control) -> void:
 	_btn_gen_back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_btn_generate.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_btn_generate.size_flags_stretch_ratio = 1.6
+	_btn_gen_reset = _menu_button("Reset Settings")
+	_btn_gen_reset.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_gen_reset.pressed.connect(_on_reset_generator)
 	gen_buttons.add_child(_btn_gen_back)
+	gen_buttons.add_child(_btn_gen_reset)
 	gen_buttons.add_child(_btn_generate)
 	gen.add_child(gen_buttons)
 	outer.add_child(gen)
@@ -1265,8 +1315,8 @@ func _build_menu(root: Control) -> void:
 
 	var seed_keypad := VBoxContainer.new()
 	seed_keypad.add_theme_constant_override("separation", 8)
-	seed_keypad.add_child(_view_header("Seed Number Pad"))
-	_gen_seed_display = _label("Leave empty for random", _font, 20, TEXT)
+	seed_keypad.add_child(_view_header("Enter New Seed"))
+	_gen_seed_display = _label(RANDOM_SEED_TEXT, _font, 20, TEXT)
 	_gen_seed_display.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_gen_seed_display.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	seed_keypad.add_child(_gen_seed_display)
@@ -1540,6 +1590,16 @@ func click_resume() -> void:
 func _on_open_generator() -> void:
 	_click_sound()
 	show_menu_view("generator")
+	_sync_generator()
+
+
+func _on_reset_generator() -> void:
+	_click_sound()
+	game.save_generation_options(Game.DEFAULT_GEN_OPTIONS)
+	_sync_generator()
+
+
+func _sync_generator() -> void:
 	_syncing = true
 	_gen_size.value = int(game.gen_options.get("numObjectsToPlace", 225))
 	_gen_size_val.text = str(int(_gen_size.value))
@@ -1547,6 +1607,14 @@ func _on_open_generator() -> void:
 	_gen_seed.text = "" if s == null else str(s)
 	_gen_weapon_progression.button_pressed = game.gen_options.get("weaponProgression", false)
 	_syncing = false
+	_update_gen_summary()
+
+
+# Says in plain words what the Generate Dungeon button is about to do.
+func _update_gen_summary() -> void:
+	var seed_text := _gen_seed.text.strip_edges()
+	_gen_summary.text = "Generate builds a new random dungeon." if seed_text == "" \
+		else "Generate builds the dungeon from seed %s." % seed_text
 
 
 func _on_open_seed_keypad() -> void:
@@ -1556,7 +1624,18 @@ func _on_open_seed_keypad() -> void:
 
 
 func _update_seed_display() -> void:
-	_gen_seed_display.text = _gen_seed.text if _gen_seed.text != "" else "Leave empty for random"
+	_gen_seed_display.text = _gen_seed.text if _gen_seed.text != "" else RANDOM_SEED_TEXT
+
+
+func _on_use_current_seed() -> void:
+	_click_sound()
+	_set_seed_text(_known_seed)
+
+
+func _set_seed_text(text: String) -> void:
+	if text != _gen_seed.text:
+		_gen_seed.text = text
+		_gen_seed.text_changed.emit(text)
 
 
 func _on_seed_key(key: String) -> void:
@@ -1570,9 +1649,7 @@ func _on_seed_key(key: String) -> void:
 		_:
 			if text.length() < _gen_seed.max_length:
 				text += key
-	if text != _gen_seed.text:
-		_gen_seed.text = text
-		_gen_seed.text_changed.emit(text)
+	_set_seed_text(text)
 	_update_seed_display()
 
 
@@ -1678,7 +1755,12 @@ func set_prompt(text: String) -> void:
 
 
 func set_current_seed(seed_text: String) -> void:
-	_current_seed.text = "Seed: %s" % (seed_text if seed_text != "" else "Unavailable")
+	_known_seed = seed_text
+	var known := seed_text != ""
+	_current_seed.text = "Seed: %s" % (seed_text if known else "Unavailable")
+	_gen_current_seed.text = seed_text if known else "Unavailable"
+	_gen_current_seed.add_theme_color_override("font_color", GOLD if known else MUTED)
+	_btn_use_seed.disabled = not known
 
 
 # Web build only: updates the main menu's VR button (no-op elsewhere, where the button doesn't exist).

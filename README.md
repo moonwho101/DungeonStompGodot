@@ -63,9 +63,9 @@
 
 On desktop, a melee swing must finish before another starts, and walls block melee hits. Monster spellcasters also need a clear shot when their spell releases, so stepping behind cover during their windup can save you.
 
-Generator settings are saved as you change them. Enter a seed with the keyboard or VR **Number Pad**; use **Clear** below the seed for random generation. Settings apply to new games and later levels; a custom `bin/level99.map`, if present, overrides normal generation. **Weapon Progression** is off by default.
+Generator settings are saved as you change them. Enter a seed with the keyboard or VR **Number Pad**; use **Random** below the seed for random generation, or **Reset Settings** to restore every generator default. The line above the buttons says what **Generate Dungeon** will build; it replaces the current dungeon and keeps your hero. Settings apply to new games and later levels; a custom `bin/level99.map`, if present, overrides normal generation. **Weapon Progression** is off by default.
 
-The main menu shows the current dungeon's seed, including automatically chosen random seeds. Random generation chooses a new seed for each dungeon. Custom, bundled, and older saved maps without recorded seeds show **Unavailable**.
+The main menu and the Dungeon Generator show the current dungeon's seed, including automatically chosen random seeds. **Use Current Seed** in the generator copies it into **New Seed**; keep the same dungeon size and weapon progression to recreate the dungeon. Random generation chooses a new seed for each dungeon. Custom, bundled, and older saved maps without recorded seeds show **Unavailable**.
 
 **Repeatable seeds:** [the Python generator](tools/generate_dungeonNewObjects.py) and [the game generator](scripts/generator.gd) produce identical map content for the same seed, room count, starting coordinates, weapon-progression setting and dungeon depth. Seeds are text (including leading zeros and Unicode); numeric `0` is also a valid seed. Empty or omitted seeds remain random. Both generators use a local RNG, shared UTF-16 FNV-1a hashing, mulberry32, and the same shuffle, sampling and rounding rules, including quality-check retries. Changing the generator or its room definitions can change the result of a seed.
 
