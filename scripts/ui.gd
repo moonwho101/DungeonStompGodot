@@ -110,6 +110,9 @@ var _opt_hud: CheckButton
 var _opt_god: CheckButton
 var _opt_fly: CheckButton
 var _opt_fullscreen: CheckButton
+var _options_left: VBoxContainer
+var _options_right: VBoxContainer
+var _controller_options: VBoxContainer # right column on a flat screen, left on the VR panel (see _fit_menu)
 var _hand_options: VBoxContainer # VR panel only
 var _opt_hands: CheckButton
 var _opt_signs: CheckButton
@@ -877,6 +880,12 @@ func _fit_menu() -> void:
 		# The head does the looking in VR, so these have no effect there.
 		_opt_invert.visible = not in_vr
 		_look_sensitivity.visible = not in_vr
+		# Hand Tracking fills the right column in VR, so the shortened Controller section balances the left one.
+		var column := _options_left if in_vr else _options_right
+		if _controller_options.get_parent() != column:
+			_controller_options.reparent(column, false)
+			if not in_vr:
+				column.move_child(_controller_options, 0)
 	if _menu_dim != null:
 		_menu_dim.visible = _menu.visible and not in_vr
 	var scaled := not in_vr and not _menu_original_fonts.is_empty()
@@ -1287,7 +1296,7 @@ func _build_menu(root: Control) -> void:
 	_opt_hud = _toggle("Player HUD")
 	_opt_fullscreen = _toggle("Fullscreen")
 	_opt_music = _toggle("Music")
-	_opt_vibration = _toggle("Controller Vibration")
+	_opt_vibration = _toggle("Vibration")
 	_opt_invert = _toggle("Invert Look Y")
 	_opt_hands = _toggle("Hand Gestures")
 	_opt_signs = _toggle("Spell Signs")
@@ -1301,33 +1310,38 @@ func _build_menu(root: Control) -> void:
 	left.add_theme_constant_override("separation", 14)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var right := left.duplicate() as VBoxContainer
+	_options_left = left
+	_options_right = right
 	var video := _section("Video")
-	for c in [_opt_normal, _opt_sky, _opt_hud, _opt_fullscreen]:
+	for c in [_opt_fullscreen, _opt_normal, _opt_sky]:
 		video.add_child(c)
 	_btn_xr_graphics = _menu_button("VR Graphics")
+	# These settings only reach native OpenXR; a browser controls its own WebXR resolution and refresh rate.
+	_btn_xr_graphics.visible = not OS.has_feature("web")
 	video.add_child(_btn_xr_graphics)
-	var sound := _section("Audio")
-	sound.add_child(_opt_music)
+	var hud_audio := _section("HUD & Audio")
+	hud_audio.add_child(_opt_hud)
+	hud_audio.add_child(_opt_music)
 	left.add_child(video)
-	left.add_child(sound)
+	left.add_child(hud_audio)
 	_hand_options = _section("Hand Tracking")
 	_hand_options.add_child(_opt_hands)
 	_hand_options.add_child(_opt_signs)
 	_hand_options.add_child(_opt_strafe)
 	_hand_options.add_child(_opt_show_hands)
-	var input := _section("Controller")
-	input.add_child(_opt_vibration)
-	input.add_child(_opt_invert)
+	_controller_options = _section("Controller")
+	_controller_options.add_child(_opt_vibration)
+	_controller_options.add_child(_opt_invert)
 	var sens_row := _field_label("Look Sensitivity", "2.8")
 	_opt_sens_val = sens_row[1]
 	_opt_sens = _slider(1.0, 5.0, 0.2)
 	_opt_sens.value = 2.8
 	_look_sensitivity = _slider_block(sens_row, _opt_sens)
-	input.add_child(_look_sensitivity)
+	_controller_options.add_child(_look_sensitivity)
 	var cheats := _section("Cheats")
 	cheats.add_child(_opt_god)
 	cheats.add_child(_opt_fly)
-	right.add_child(input)
+	right.add_child(_controller_options)
 	right.add_child(_hand_options)
 	right.add_child(cheats)
 	columns.add_child(left)

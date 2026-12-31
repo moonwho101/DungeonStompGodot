@@ -216,10 +216,10 @@ func _xr_graphics_option_tests() -> void:
 	game.ui._xr_auto.button_pressed = true
 	game.hand_gestures = false
 	game.ui.sync_options()
-	check(not game.ui._opt_show_hands.disabled and not game.ui._opt_show_hands.button_pressed,
-		"Always Show Hands is available, and off, without gestures")
-	game.ui._opt_show_hands.button_pressed = true
-	check(game.always_show_hands and game.saved_game_options().alwaysShowHands, "Always Show Hands is saved")
+	check(not game.ui._opt_show_hands.disabled and game.ui._opt_show_hands.button_pressed,
+		"Always Show Hands is available, and on by default, without gestures")
+	game.ui._opt_show_hands.button_pressed = false
+	check(not game.always_show_hands and not game.saved_game_options().alwaysShowHands, "turning Always Show Hands off is saved")
 	var saved := game.saved_game_options()
 	var restored := Game.new()
 	restored.load_xr_graphics_options(saved)
@@ -2240,6 +2240,8 @@ func _webxr_ui_transition_test() -> void:
 			"WebXR session shows the menu at its VR size and font (%d)" % iteration)
 		check(ui._controls_vr.visible and not ui._controls_flat.visible and not ui._opt_fullscreen.visible,
 			"WebXR session shows VR controller bindings (%d)" % iteration)
+		check(ui._hand_options.visible and ui._controller_options.get_parent() == ui._options_left,
+			"VR options put the controller settings opposite hand tracking (%d)" % iteration)
 		check(minimap.get_parent() != parent and rig.overlays.size() == 3,
 			"WebXR session detaches HUD panels (%d)" % iteration)
 		rig.detach_hud_overlays()
@@ -2251,6 +2253,9 @@ func _webxr_ui_transition_test() -> void:
 			"Ending the WebXR session restores the web menu (%d)" % iteration)
 		check(ui._controls_flat.visible and not ui._controls_vr.visible,
 			"Ending the WebXR session restores keyboard/gamepad bindings (%d)" % iteration)
+		check(not ui._hand_options.visible and ui._controller_options.get_parent() == ui._options_right
+			and ui._controller_options.get_index() == 0,
+			"Ending the WebXR session restores the flat-screen options layout (%d)" % iteration)
 		check(minimap.get_parent() == parent and not ui._hud_detached and rig.overlays.is_empty()
 			and [minimap.offset_left, minimap.offset_top, minimap.offset_right, minimap.offset_bottom] == offsets,
 			"Ending the WebXR session restores the desktop HUD layout (%d)" % iteration)
@@ -2935,8 +2940,9 @@ func _hand_rig_tests() -> void:
 
 	# Always Show Hands, with the hands and then a controller while gestures are off
 	rig.simulated = false
-	check(not rig.hand_visuals[1].visible, "hands stay hidden without gestures by default")
-	rig.always_show_hands = true
+	for i in 30:
+		rig.poll(HAND_DT, false)
+	check(rig.hand_visuals[1].visible, "hands are shown without gestures by default")
 	show.call(1, "pinch", "flat", RIGHT_REST)
 	var idle := rig.poll(HAND_DT, false)
 	check(rig.hand_visuals[1].visible and not rig.hand_visuals[0].visible and not rig.hand_mode

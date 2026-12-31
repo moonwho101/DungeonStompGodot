@@ -182,7 +182,7 @@ var xr_refresh_rate := 90
 var xr_spotlights := false
 var hand_gestures := true # Quest hand tracking: gesture controls, and right-hand spell signs on top of them
 var hand_spell_signs := true
-var always_show_hands := false # draw the hands while controllers, or hands without gestures, are in use
+var always_show_hands := true # draw the hands while controllers, or hands without gestures, are in use
 var hand_stick_strafes := false # left hand joystick sideways: strafe instead of turn
 const XR_REFRESH_RATES := [72, 80, 90, 96, 100, 120]
 
