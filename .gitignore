@@ -21,3 +21,4 @@ packages/
 *.import
 *.uid
 build/
+__pycache__/

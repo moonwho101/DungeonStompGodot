@@ -1,3 +1,5 @@
+# Dungeon Stomp Copyright © 2001-2027 Mark Longo. All rights reserved.
+
 class_name SpaceSky
 extends Node
 ## Mystical deep-space backdrop for the dungeon floating in the ether.

@@ -1,3 +1,5 @@
+# Dungeon Stomp Copyright © 2001-2027 Mark Longo. All rights reserved.
+
 # 3DS model loader (port of three.js TDSLoader plus the game's FallbackTDSLoader rules:
 # textures resolve to .jpg/.png in Assets/, missing ones render black, textured materials ignore
 # their diffuse colour). The result is a template Node3D that is duplicated per placement.

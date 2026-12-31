@@ -1,3 +1,5 @@
+# Dungeon Stomp Copyright © 2001-2027 Mark Longo. All rights reserved.
+
 # MD2 model loader (port of three.js MD2Loader). All animation frames are packed into a
 # vertex-animation texture and blended in the vertex shader, replacing three.js morph targets.
 class_name MD2Model

@@ -1,3 +1,5 @@
+# Dungeon Stomp Copyright © 2001-2027 Mark Longo. All rights reserved.
+
 # Gamepad / controller support (port of gamepad.js using Godot's standard joypad layout).
 class_name GamepadInput
 extends Node

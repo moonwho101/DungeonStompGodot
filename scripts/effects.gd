@@ -1,3 +1,5 @@
+# Dungeon Stomp Copyright © 2001-2027 Mark Longo. All rights reserved.
+
 # Lights, glare sprites, particles, blood, floating text and explosion flashes (port of render.js).
 class_name Effects
 extends Node3D

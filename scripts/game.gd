@@ -1,3 +1,5 @@
+# Dungeon Stomp Copyright © 2001-2027 Mark Longo. All rights reserved.
+
 # Main game controller: world building, player, combat, items, saving and the frame loop
 # (port of app.js, logic.js and update.js).
 class_name Game
@@ -1620,10 +1622,10 @@ func generate_and_load_new_level(descend: bool = false, override_options: Dictio
 
 
 # Text of bin/level99.map, or "" when the file is absent.
-static func custom_map_text() -> String:
-	if not FileAccess.file_exists(DataPaths.path(CUSTOM_MAP_PATH)):
+static func custom_map_text(path: String = CUSTOM_MAP_PATH) -> String:
+	if not FileAccess.file_exists(DataPaths.path(path)):
 		return ""
-	return DataPaths.read_text(CUSTOM_MAP_PATH)
+	return DataPaths.read_text(path)
 
 
 func _new_level_map_text(opts: Dictionary) -> String:

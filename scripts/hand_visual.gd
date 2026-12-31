@@ -1,3 +1,5 @@
+# Dungeon Stomp Copyright © 2001-2027 Mark Longo. All rights reserved.
+
 # Draws one tracked hand as an armoured gauntlet, plus the spell orb gathering in its palm.
 #
 # All bones share one static mesh of unit capsules whose vertices carry the two joints they stretch between; the

@@ -1,3 +1,5 @@
+# Dungeon Stomp Copyright © 2001-2027 Mark Longo. All rights reserved.
+
 # XR support (OpenXR on desktop/Quest, WebXR in the browser): head-tracked view, controller locomotion, a
 # controller-held player weapon rendered in a fixed MD2 pose (frame 0, never animated - the controller supplies
 # all motion), physical swing melee and a world-space panel for the 2D UI. Only created while an XR session is

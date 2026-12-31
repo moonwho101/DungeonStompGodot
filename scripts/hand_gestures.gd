@@ -1,3 +1,5 @@
+# Dungeon Stomp Copyright © 2001-2027 Mark Longo. All rights reserved.
+
 # Turns tracked hand joints (Meta Quest hand tracking through OpenXR or WebXR) into dungeon actions.
 #
 # Works purely on joint positions in tracking space (metres, 26 joints in XRHandTracker order), so the same

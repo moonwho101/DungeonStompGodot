@@ -1,3 +1,5 @@
+# Dungeon Stomp Copyright © 2001-2027 Mark Longo. All rights reserved.
+
 # Parsers for textures.dat, Objects.dat, modellist.dat and level .map files (port of parsers.js).
 class_name Parsers
 extends RefCounted

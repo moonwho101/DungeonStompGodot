@@ -1,3 +1,5 @@
+# Dungeon Stomp Copyright © 2001-2027 Mark Longo. All rights reserved.
+
 # Circular minimap (port of minimap.js). The static level is baked once per level into a 2D mesh of
 # floors and wall strokes, then drawn with a moving transform; doors, items, monsters and portals
 # are drawn on top every refresh.

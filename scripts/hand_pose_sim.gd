@@ -1,3 +1,5 @@
+# Dungeon Stomp Copyright © 2001-2027 Mark Longo. All rights reserved.
+
 # Synthetic hand joints. They stand in for a headset in the tests and with --xr-simulate-hands=<left>,<right>, and
 # draw the hand around a held controller (see XRRig). Positions are metres in tracking space.
 class_name HandPoseSim

@@ -1,3 +1,5 @@
+# Dungeon Stomp Copyright © 2001-2027 Mark Longo. All rights reserved.
+
 # Texture loading and the shared Lambert materials (port of the material code in render.js).
 # Textures are sampled raw (no sRGB decode) because three.js loads them with NoColorSpace.
 class_name Materials

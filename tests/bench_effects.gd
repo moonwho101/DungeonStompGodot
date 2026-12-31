@@ -1,3 +1,5 @@
+# Dungeon Stomp Copyright © 2001-2027 Mark Longo. All rights reserved.
+
 # Headless CPU benchmark: simulate a full particle burst followed by 32 longer-lived sparks,
 # then a full blood burst followed by 32 longer-lived blood drops.
 # Run with: godot --headless --path . -s res://tests/bench_effects.gd

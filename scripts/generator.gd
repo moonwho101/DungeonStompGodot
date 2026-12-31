@@ -1,3 +1,5 @@
+# Dungeon Stomp Copyright © 2001-2027 Mark Longo. All rights reserved.
+
 # Procedural dungeon level generator (port of generator.js).
 # Shares mulberry32, the UTF-16 FNV seed hash and random-operation order with tools/generate_dungeonNewObjects.py.
 class_name DungeonGenerator
