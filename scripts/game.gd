@@ -452,9 +452,41 @@ func toggle_webxr() -> void:
 		enter_webxr()
 
 
+# Runs before Godot's own inputsourceschange listener, which handles two cases wrongly:
+# - It fills the slots of added sources before clearing those of removed ones. When a hand replaces a controller (or
+#   the reverse) in one event, that wipes the new source. A name of -1 makes it skip the clearing.
+# - Chromium on PC may also report the fingers of a hand holding a controller, which must stay a controller.
+const WEBXR_INPUT_FIX := """
+(() => {
+	const xr = navigator.xr;
+	if (!xr || xr.dungeonStompInputFix) return;
+	xr.dungeonStompInputFix = true;
+	const requestSession = xr.requestSession;
+	xr.requestSession = async function (...args) {
+		const session = await requestSession.apply(xr, args);
+		session.addEventListener('inputsourceschange', (event) => {
+			for (const source of event.added) {
+				if (source.hand && source.profiles.length > 0 && !source.profiles.some((p) => p.includes('hand'))) {
+					Object.defineProperty(source, 'hand', { value: null });
+				}
+			}
+			for (const source of event.removed) {
+				if ((source.name === 0 || source.name === 1) && event.added.some((s) =>
+						s.targetRayMode === 'tracked-pointer' && s.handedness === source.handedness)) {
+					source.name = -1;
+				}
+			}
+		});
+		return session;
+	};
+})();
+"""
+
+
 func enter_webxr() -> void:
 	if webxr == null:
 		return
+	JavaScriptBridge.eval(WEBXR_INPUT_FIX, true)
 	webxr.session_mode = "immersive-vr"
 	webxr.requested_reference_space_types = "local-floor, local"
 	webxr.optional_features = "local-floor, hand-tracking"
@@ -598,14 +630,12 @@ func _init_game() -> void:
 			ui.set_hud_visible(saved_opts.showHud)
 		if saved_opts.get("sky") is bool:
 			sky_enabled = saved_opts.sky
-		# The web build hides these toggles, so an old saved choice there could never be changed back.
-		if not OS.has_feature("web"):
-			if saved_opts.get("handGestures") is bool:
-				hand_gestures = saved_opts.handGestures
-			if saved_opts.get("handSpellSigns") is bool:
-				hand_spell_signs = saved_opts.handSpellSigns
-			if saved_opts.get("handStickStrafes") is bool:
-				hand_stick_strafes = saved_opts.handStickStrafes
+		if saved_opts.get("handGestures") is bool:
+			hand_gestures = saved_opts.handGestures
+		if saved_opts.get("handSpellSigns") is bool:
+			hand_spell_signs = saved_opts.handSpellSigns
+		if saved_opts.get("handStickStrafes") is bool:
+			hand_stick_strafes = saved_opts.handStickStrafes
 		if saved_opts.get("alwaysShowHands") is bool:
 			always_show_hands = saved_opts.alwaysShowHands
 	apply_hand_options()
@@ -1794,7 +1824,7 @@ func _process(delta: float) -> void:
 		xr_rig.begin_frame(dt, gp)
 	_update_player_movement(dt, gp)
 	if xr_rig != null:
-		xr_rig.sync_body(dt, true)
+		xr_rig.sync_body(delta, true)
 
 	var pos := camera.position
 	_pos_display_timer += delta

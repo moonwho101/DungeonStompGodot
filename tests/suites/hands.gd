@@ -540,6 +540,20 @@ func test_swing_survives_a_tracking_dropout() -> void:
 	hands.free_all()
 
 
+func test_slow_hand_movement_does_not_become_a_swing_after_a_frame_hitch() -> void:
+	var hands := HandRig.new(root)
+	var rig := hands.rig
+	var game := hands.game
+	hands.show(1, "fist", "side", RIGHT_REST)
+	rig.poll(HAND_DT, false)
+	rig._update_swing(HAND_DT, rig._can_swing(true), rig._can_swing(true))
+	hands.show(1, "fist", "side", RIGHT_REST + Vector3(0.25, 0, 0))
+	rig.poll(0.25, false)
+	rig._update_swing(0.25, rig._can_swing(true), rig._can_swing(true))
+	check(game.swings == 0, "frame hitch timing doesn't turn slow hand movement into a swing")
+	hands.free_all()
+
+
 func test_hand_joystick_walks() -> void:
 	var hands := HandRig.new(root)
 	var rig := hands.rig
@@ -635,6 +649,27 @@ func test_switching_between_hands_and_controllers() -> void:
 	(hands.trackers[1] as XRHandTracker).hand_tracking_source = XRHandTracker.HAND_TRACKING_SOURCE_UNKNOWN
 	rig.poll(HAND_DT, false)
 	check(not rig.hand_mode, "finger data from a held controller isn't mistaken for a bare hand")
+	hands.free_all()
+
+
+# Godot's WebXR never names a tracking source, and only removes the controller tracker when a hand is lost.
+func test_webxr_hand_stops_walking_when_lost() -> void:
+	var hands := HandRig.new(root)
+	var rig := hands.rig
+	rig.webxr = true
+	var source := XRControllerTracker.new()
+	source.name = &"left_hand"
+	XRServer.add_tracker(source)
+	for z: float in [0.0, -0.1]:
+		hands.show(0, "pinch", "flat", LEFT_REST + Vector3(0, 0, z))
+		(hands.trackers[0] as XRHandTracker).hand_tracking_source = XRHandTracker.HAND_TRACKING_SOURCE_UNKNOWN
+		rig.poll(HAND_DT, false)
+	check(rig.hand_mode and rig.gestures.stick.active, "WebXR hands drive the joystick")
+	XRServer.remove_tracker(source)
+	var lost := {}
+	for i in 60:
+		lost = rig.poll(HAND_DT, false)
+	check(is_zero_approx(lost.move_y) and not rig.hand_visuals[0].visible, "a lost WebXR hand stops walking and hides")
 	hands.free_all()
 
 

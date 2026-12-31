@@ -781,6 +781,9 @@ func _read_hand(i: int) -> PackedVector3Array:
 			# holding a controller, which must stay a controller.
 			if _holds_controller(i):
 				return out
+			# Godot's WebXR drops a lost hand's controller tracker but leaves its last finger pose marked as tracked.
+			if webxr and XRServer.get_tracker((left_hand if i == 0 else right_grip).tracker) == null:
+				return out
 		_:
 			return out
 	var frame := XRServer.get_reference_frame()
@@ -1107,6 +1110,7 @@ func sync_body(delta: float, playing: bool) -> void:
 		_update_swing(delta, can_swing, can_swing and game.is_melee_weapon())
 	else:
 		_has_prev_tip = false
+		_swing_gap = 0.0
 
 # ---------------------------------------------------------------- UI panel and pointer
 

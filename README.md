@@ -146,7 +146,7 @@ Put the controllers down and the game switches to your hands; pick them up and i
 | Index and little finger ("horns") | Lightning |
 | Open palm held over your heart (no push) | Healing, if you are hurt |
 
-Hand-aimed spells bend slightly towards a monster near your aim. **Options → Hand Tracking** turns gestures or spell signs off. **Left Hand Strafes** gives a twin-stick layout: the left hand strafes and a right pinch + drag turns. **Always Show Hands** also draws your gauntlets while you hold controllers. In WebXR, only **Always Show Hands** is offered; gestures and spell signs stay on.
+Hand-aimed spells bend slightly towards a monster near your aim. **Options → Hand Tracking** turns gestures or spell signs off. **Left Hand Strafes** gives a twin-stick layout: the left hand strafes and a right pinch + drag turns. **Always Show Hands** also draws your gauntlets while you hold controllers.
 
 **Build and install:** Open [project.godot](project.godot) in Godot **4.7.2**, install the export templates, and set the Android and Java SDK paths. Export a debug APK with the **`dungeonstomp`** preset (lowercase). With Developer Mode on and USB debugging authorized, run:
 
