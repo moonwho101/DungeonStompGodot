@@ -2135,7 +2135,6 @@ func trigger_weapon_attack() -> void:
 func _spend_spell(spell: String) -> bool:
 	if spell_counts[spell] <= 0:
 		audio.play_sound("buttonselect111.wav", 0.5)
-		_show_cast_message("NO %s LEFT" % spell, "#f87171")
 		return false
 	spell_counts[spell] -= 1
 	update_player_hud()

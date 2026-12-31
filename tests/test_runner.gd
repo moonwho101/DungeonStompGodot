@@ -842,12 +842,13 @@ class PickupTestGame:
 
 class PickupTestAudio:
 	extends AudioManager
+	var sounds: Array[String] = []
 
 	func play_pickup_sound(_is_health: bool = true) -> void:
 		pass
 
-	func play_sound(_filename: String, _volume: float = 1.0) -> void:
-		pass
+	func play_sound(filename: String, _volume: float = 1.0) -> void:
+		sounds.append(filename)
 
 	func play_world_sound(_filename: String, _origin: Vector3, _volume: float, _attack_warning := false) -> void:
 		pass
@@ -3044,12 +3045,16 @@ func _loot_pull_and_sign_spell_tests() -> void:
 	check(game.launched == [["FIREBALL", ray]] and game.spell_counts.FIREBALL == 4 and game.current_gun_name() == "AXE",
 		"a sign casts along the hand and keeps the weapon equipped")
 	game.spell_counts.FIREBALL = 0
+	var texts: Array[String] = (game.fx as PickupTestEffects).texts
+	var sounds: Array[String] = (game.audio as PickupTestAudio).sounds
+	texts.clear()
+	sounds.clear()
 	game.cast_sign_spell("FIREBALL", ray)
+	check(texts.is_empty() and sounds == ["buttonselect111.wav"], "an empty spell only plays the dry click (%s, %s)" % [texts, sounds])
 	game.cast_sign_spell("HEALING", ray)
 	check(game.launched.size() == 1 and game.spell_counts.FIREBALL == 0 and game.spell_counts.HEALING == 5,
 		"empty spells don't cast and healing isn't wasted at full health")
-	var texts: Array[String] = (game.fx as PickupTestEffects).texts
-	check(texts.slice(-2) == ["NO FIREBALL LEFT", "HEALTH ALREADY FULL"], "a spell that can't be cast says why (%s)" % [texts])
+	check(texts == ["HEALTH ALREADY FULL"], "healing at full health says why (%s)" % [texts])
 	game.ui.minimap.free()
 	game.free()
 
