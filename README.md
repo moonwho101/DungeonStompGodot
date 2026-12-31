@@ -300,7 +300,33 @@ This edition keeps that lineage in the files themselves. GDScript reads the [cla
 
 ### MD2 model creators
 
-🐺 ALPHA Werewolf — **Andrew "ALPHAwolf" Gilmour** · 🧚 Bauul, Hueteotl, Winter's Faerie — **Evil Bastard** · 🐎 Centaur — **Scarecrow** · 🪲 Bug (Q2) — **Tatey** · 💀 Corpse — **Neuralstasis** · 😈 Demoness (Succubus) — **Pascal "Firebrandt" Jurock** · 🐉 Dragon Knight, Ogro — **Michael "Magarnigal" Mellor** · Fulimo — **Tim** · 👺 Goblin — **Conrad** · Grey — **RichB** · Hellspawn — **Alcor** · 🐲 Hydralisk — **warlord** · Ichabod — **Adam Ward (Gixter)** · 👹 Imp — **Paul Interrante & Brad Grace** · Insect — **Joe "Ebola" Woodrell** · Morbo/Brawn — **Rowan Crawford (Sumaleth)** · 🧙 Necromancer — **Raven Software** · Necromicus — **Jade Moffatt Jones** · 🧌 Ogre — **Didier "The Doctor" Savanah** · Orc — **Boogieman** · Perelith Knight — **James Green** · 👻 Phantom, Wraith — **Burnt Kona** · Purgatori — **Tom Colby** · Rider — **Blake** · Sorcerer — **E. Villiers** · 🐙 Tentacle — **Marcus Lutz** · Troll — **Thargar** · Werewolf — **Brian Yee** · 🐔 Chickenman — **Frankie Hobbins** · 👽 Xenoid — **Dan Bickell** · 🦎 Slith — **Ryan Butts & Jeramy Cooke**
+| Model | Creator |
+| --- | --- |
+| 🐺 ALPHA Werewolf | **Andrew "ALPHAwolf" Gilmour** |
+| 🧚 Bauul, Hueteotl, Winter's Faerie | **Evil Bastard** |
+| 🐎 Centaur | **Scarecrow** |
+| 🪲 Bug (Q2) | **Tatey** |
+| 💀 Corpse | **Neuralstasis** |
+| 😈 Demoness (Succubus) | **Pascal "Firebrandt" Jurock** |
+| 🐉 Dragon Knight, Ogro | **Michael "Magarnigal" Mellor** |
+| Fulimo | **Tim** |
+| 👺 Goblin | **Conrad** |
+| 🐲 Hydralisk | **warlord** |
+| Ichabod | **Adam Ward (Gixter)** |
+| 👹 Imp | **Paul Interrante & Brad Grace** |
+| Insect | **Joe "Ebola" Woodrell** |
+| 🧙 Necromancer | **Raven Software** |
+| Necromicus | **Jade Moffatt Jones** |
+| 🧌 Ogre | **Didier "The Doctor" Savanah** |
+| Perelith Knight | **James Green** |
+| 👻 Phantom, Wraith | **Burnt Kona** |
+| Rider | **Blake** |
+| Sorcerer | **E. Villiers** |
+| 🐙 Tentacle | **Marcus Lutz** |
+| Werewolf | **Brian Yee** |
+| 🐔 Chickenman | **Frankie Hobbins** |
+| 👽 Xenoid | **Dan Bickell** |
+| 🦎 Slith | **Ryan Butts & Jeramy Cooke** |
 
 ---
 
