@@ -1361,6 +1361,9 @@ func _build_menu(root: Control) -> void:
 	_hand_options.add_child(_opt_signs)
 	_hand_options.add_child(_opt_strafe)
 	_hand_options.add_child(_opt_show_hands)
+	# The web build keeps the gesture defaults (see Game._init_game) and only offers Always Show Hands.
+	for c in [_opt_hands, _opt_signs, _opt_strafe]:
+		c.visible = not OS.has_feature("web")
 	_controller_options = _section("Controller")
 	_controller_options.add_child(_opt_vibration)
 	_controller_options.add_child(_opt_invert)

@@ -598,12 +598,14 @@ func _init_game() -> void:
 			ui.set_hud_visible(saved_opts.showHud)
 		if saved_opts.get("sky") is bool:
 			sky_enabled = saved_opts.sky
-		if saved_opts.get("handGestures") is bool:
-			hand_gestures = saved_opts.handGestures
-		if saved_opts.get("handSpellSigns") is bool:
-			hand_spell_signs = saved_opts.handSpellSigns
-		if saved_opts.get("handStickStrafes") is bool:
-			hand_stick_strafes = saved_opts.handStickStrafes
+		# The web build hides these toggles, so an old saved choice there could never be changed back.
+		if not OS.has_feature("web"):
+			if saved_opts.get("handGestures") is bool:
+				hand_gestures = saved_opts.handGestures
+			if saved_opts.get("handSpellSigns") is bool:
+				hand_spell_signs = saved_opts.handSpellSigns
+			if saved_opts.get("handStickStrafes") is bool:
+				hand_stick_strafes = saved_opts.handStickStrafes
 		if saved_opts.get("alwaysShowHands") is bool:
 			always_show_hands = saved_opts.alwaysShowHands
 	apply_hand_options()
