@@ -49,7 +49,7 @@ const PROJECTILE_TYPES := {
 		"coreRadius": 7.0, "coreColor": 0xffffff, "coreOpacity": 0.95, "haloColor": 0x00ffff, "haloOpacity": 0.9, "haloSize": 90.0,
 		"lightColor": 0x00ffff, "lightIntensity": 8000.0, "lightDistance": 400.0, "colorHex": 0x00ffff},
 }
-const SWISH_SOUNDS := ["swish1.wav", "swish4.wav", "swish5.wav", "swish7.wav", "swish8.wav", "swish9.wav", "swing_02.wav"]
+const SWISH_SOUNDS := ["swish1.wav", "swish4.wav", "swish5.wav", "swish7.wav", "swish8.wav", "swish9.wav"]
 const IMPACT_SOUNDS := ["impact.wav", "impact2.wav", "impact3.wav", "impact4.wav", "impact5.wav", "impact6.wav",
 	"impact7.wav", "impact8.wav", "impact10.wav"]
 const PLAYER_IMPACT_SOUNDS := ["pimpact.wav", "ouch.wav", "pain1.wav"]
