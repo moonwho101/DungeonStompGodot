@@ -923,7 +923,7 @@ func toggle_music_from_input() -> void:
 	fx.create_floating_text("MUSIC: ON" if enabled else "MUSIC: OFF", camera.position, "#22c55e" if enabled else "#ef4444")
 	if enabled:
 		audio.start_next_music_track()
-	audio.play_sound("buttonselect111.wav", 0.5)
+	audio.play_sound("click.wav", 0.5)
 
 
 func toggle_normal_maps_from_input() -> void:
@@ -932,14 +932,14 @@ func toggle_normal_maps_from_input() -> void:
 	save_game_options()
 	fx.create_floating_text("NORMAL MAPS: ON" if normal_maps_enabled else "NORMAL MAPS: OFF", camera.position,
 		"#22c55e" if normal_maps_enabled else "#ef4444")
-	audio.play_sound("buttonselect111.wav", 0.5)
+	audio.play_sound("click.wav", 0.5)
 
 
 func toggle_hud_from_input() -> void:
 	ui.set_hud_visible(not ui.is_hud_visible())
 	ui.sync_options()
 	save_game_options()
-	audio.play_sound("buttonselect111.wav", 0.5)
+	audio.play_sound("click.wav", 0.5)
 
 
 func toggle_god_mode() -> void:

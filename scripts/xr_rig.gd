@@ -876,7 +876,7 @@ func _poll_hands(delta: float, paused: bool) -> Dictionary:
 			game.ui.on_back_or_resume()
 		return {}
 	if gestures.caster.just_armed:
-		game.audio.play_sound("buttonselect111.wav", 0.3)
+		game.audio.play_sound("click.wav", 0.3)
 	var out := {
 		"move_x": a.move.x, "move_y": -a.move.y, "turn": a.turn, "snap_turn": a.snap_turn, "sprint": a.sprint,
 		"jump": a.jump and not game.fly_mode,

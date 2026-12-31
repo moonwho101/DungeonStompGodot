@@ -1543,7 +1543,7 @@ func _build_menu(root: Control) -> void:
 
 
 func _click_sound() -> void:
-	game.audio.play_sound("buttonselect111.wav", 0.5)
+	game.audio.play_sound("click.wav", 0.5)
 
 
 func _on_menu_gui_input(event: InputEvent) -> void:
@@ -1804,7 +1804,7 @@ func gamepad_move_focus(dir: int) -> void:
 	var idx := items.find(cur)
 	idx = 0 if idx == -1 else posmod(idx + dir, items.size())
 	(items[idx] as Control).grab_focus()
-	game.audio.play_sound("buttonselect111.wav", 0.25)
+	game.audio.play_sound("click.wav", 0.25)
 
 
 func gamepad_adjust(dir: int) -> void:
@@ -1812,10 +1812,10 @@ func gamepad_adjust(dir: int) -> void:
 	if cur is Slider:
 		var s := cur as Slider
 		s.value = clampf(s.value + dir * s.step, s.min_value, s.max_value)
-		game.audio.play_sound("buttonselect111.wav", 0.25)
+		game.audio.play_sound("click.wav", 0.25)
 	elif cur != null and _is_toggle(cur):
 		(cur as Button).button_pressed = not (cur as Button).button_pressed
-		game.audio.play_sound("buttonselect111.wav", 0.35)
+		game.audio.play_sound("click.wav", 0.35)
 
 
 func gamepad_accept() -> void:
@@ -1825,6 +1825,6 @@ func gamepad_accept() -> void:
 		return
 	if _is_toggle(cur):
 		(cur as Button).button_pressed = not (cur as Button).button_pressed
-		game.audio.play_sound("buttonselect111.wav", 0.4)
+		game.audio.play_sound("click.wav", 0.4)
 	elif cur is BaseButton:
 		(cur as BaseButton).pressed.emit()
