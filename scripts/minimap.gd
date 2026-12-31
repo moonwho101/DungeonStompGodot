@@ -1,3 +1,5 @@
+# Dungeon Stomp Copyright © 2001-2027 Mark Longo. All rights reserved.
+
 # Circular minimap (port of minimap.js). The static level is baked once per level into a 2D mesh of
 # floors and wall strokes, then drawn with a moving transform; doors, items, monsters and portals
 # are drawn on top every refresh.
@@ -68,6 +70,15 @@ func pickup_removed(pickup: Dictionary) -> void:
 	cell.erase(pickup)
 	if cell.is_empty():
 		_pickup_cells.erase(key)
+
+
+func pickup_moved(pickup: Dictionary, position: Vector3) -> void:
+	var changed := _entity_cell(pickup.position) != _entity_cell(position)
+	if changed:
+		pickup_removed(pickup)
+	pickup.position = position
+	if changed:
+		pickup_added(pickup)
 
 
 func _index_entities() -> void:

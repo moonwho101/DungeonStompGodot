@@ -34,7 +34,7 @@
 
 > *You hear a sorcerer muttering around the corner. A goblin's cackle echoes from the left, exactly where it's standing. You raise your hand and ready a Fireball for the far end of the hall... or close the distance and swing.*
 
-**Dungeon Stomp** is [Mark Longo](https://github.com/moonwho101)'s first-person dungeon crawler, first written in C++ and DirectX 7 in 2001 and rebuilt from the ground up in **Godot 4**. The classic monsters, maps, and sounds now share the dungeon with procedurally generated levels, monsters with personalities, 3D positional audio, and **a sword that follows your controller**. The project is currently version **1.0.4**.
+**Dungeon Stomp** is [Mark Longo](https://github.com/moonwho101)'s first-person dungeon crawler, first written in C++ and DirectX 7 in 2001 and rebuilt from the ground up in **Godot 4**. The classic monsters, maps, and sounds now share the dungeon with procedurally generated levels, monsters with personalities, 3D positional audio, and **a sword that follows your hand**. Current version: **1.0.5**.
 
 ---
 
@@ -43,36 +43,39 @@
 | | |
 |---|---|
 | 🥽 **Real VR melee** | Your sword strikes only when its blade crosses a monster mid-swing. It reads the motion of your hand, not a button press. |
-| 🌐 **Plays in the browser** | WebXR runs on Quest straight from a URL. Share the link and your friends are in the dungeon without installing anything. |
-| 👹 **33 monster types** | Goblins, skeletons, mummies, wraiths, ogres, centaurs, hydras, necromancers, demonesses, dragons, and deeper-level creatures such as Slith, Xenoid, and Chickenman. |
-| 🧠 **Monsters with personalities** | Each monster has one of 8 temperaments: **Brute, Berserker, Coward, Cunning, Show-off, Pack Leader, Drowsy, and Vigilant**. A wounded coward runs. A pack leader brings friends. Spellcasters keep their distance and fire back. |
+| 🖐️ **Bare-hand sorcery** | Put the controllers down: grip the sword in your fist, throw a Fireball with an open palm, and pull loot across the room. [All gestures](#%EF%B8%8F-hand-tracking-gestures). |
+| 🌐 **Plays in the browser** | WebXR runs on Quest straight from a URL. Share the link and your friends are in, with nothing to install. |
+| 👹 **33 monster types** | Goblins, skeletons, wraiths, hydras, necromancers, and dragons, with Slith, Xenoid, and Chickenman lurking in the deepest rooms. |
+| 🧠 **Monsters with personalities** | Eight temperaments: **Brute, Berserker, Coward, Cunning, Show-off, Pack Leader, Drowsy, and Vigilant**. A wounded coward runs. A pack leader brings friends. Spellcasters keep their distance and fire back. |
 | 🔮 **Steel and sorcery** | Ten melee weapons, from the starting Axe to the **Super Flame Sword**, plus four spells: **Magic Missile, Fireball, Lightning, and Healing**. |
-| 🎲 **Endless dungeons** | Seeded procedural generator: pick a seed and room count, or let it roll. The same seed and settings reproduce the same dungeon. |
-| 🔊 **Hear them first** | Positional audio tells you where every growl, footstep, and spell is coming from. |
-| 📈 **RPG progression** | Loot chests and barrels, drink potions, collect goblets, scrolls, and spellbooks, earn XP, and level up for more max HP. |
-| 💾 **Pick up where you left off** | **Resume** restores your stats, gear, opened doors, looted chests, and slain monsters. |
+| 🎲 **Endless dungeons** | Pick a seed and size, or let it roll. The same seed and settings always rebuild the same dungeon. |
+| 🔊 **Hear them first** | Positional audio tells you where every growl, spell, and sliding door is coming from. |
+| 📈 **RPG progression** | Loot chests and barrels, drink potions, collect scrolls and spellbooks, earn XP, and level up for more max HP. |
+| 💾 **Pick up where you left off** | The game autosaves. **Resume** restores your stats, gear, opened doors, looted chests, and slain monsters. |
 
 ---
 
 ## 🏰 Your first descent
 
-1. **Explore.** Start a new game, or open the **Dungeon Generator** and pick a seed and room count. Check side rooms for chests and listen before you open the next door.
-2. **Fight and loot.** Use an axe or sword up close, and switch to Magic Missile, Fireball, or Lightning at range. Watch how enemies react. Drink potions, eat cheese, and hunt for the mushroom that fully restores your health.
-3. **Find the portal.** The blue arrow on the radar minimap points to the exit. When it becomes a pulsing target, you're close. Step through to descend, where the monsters get meaner.
+1. **Explore.** Start a new game, or open the **Dungeon Generator** and choose your own. Check side rooms for chests and listen before you open the next door.
+2. **Fight and loot.** Swing up close and cast at range. Walls block melee, and casters need a clear shot when their spell releases, so duck behind cover during the windup. Potions and cheese heal you; the mushroom heals you fully.
+3. **Find the portal.** The blue arrow on the radar minimap points to the exit and becomes a pulsing target when you're close. Step through to descend. Every level down, monsters gain health and damage.
 
-On desktop, a melee swing must finish before another starts, and walls block melee hits. Monster spellcasters also need a clear shot when their spell releases, so stepping behind cover during their windup can save you.
+If you die, you return to the entrance with your XP and gear.
 
-Generator settings are saved as you change them. Enter a seed with the keyboard or VR **Number Pad**; use **Clear** below the seed for random generation. Settings apply to new games and later levels; a custom `bin/level99.map`, if present, overrides normal generation. **Weapon Progression** is off by default.
+**Dungeon Generator:** set the size, a seed, and **Weapon Progression**; choices are saved and apply to new games and later levels. **Generate Dungeon** replaces the current dungeon and keeps your hero. Leave the seed empty for a random dungeon each time, or press **Use This Seed** to keep the one you're in. Seeds are text, so `00042` and `42` differ.
 
-The main menu shows the current dungeon's seed, including automatically chosen random seeds. Random generation chooses a new seed for each dungeon. Custom, bundled, and older saved maps without recorded seeds show **Unavailable**.
+**Weapon Progression** (off by default) starts with the Flame and Bastard swords and unlocks one more per depth: Battle Axe, Ice Sword, Lightning Sword, Morning Star, Spiked Flail, Split Sword, and the Super Flame Sword at depth 8. Finding a weapon you already own grants 15 XP.
 
-**Repeatable seeds:** [the Python generator](tools/generate_dungeonNewObjects.py) and [the game generator](scripts/generator.gd) produce identical map content for the same seed, room count, starting coordinates, weapon-progression setting and dungeon depth. Seeds are text (including leading zeros and Unicode); numeric `0` is also a valid seed. Empty or omitted seeds remain random. Both generators use a local RNG, shared UTF-16 FNV-1a hashing, mulberry32, and the same shuffle, sampling and rounding rules, including quality-check retries. Changing the generator or its room definitions can change the result of a seed.
+<details>
+<summary><strong>🔧 Under the hood: maps and seeds</strong></summary>
 
-To generate a matching map offline, run `python tools\generate_dungeonNewObjects.py --seed "my-seed" --count 225`. This overwrites `bin/level1.map`; it does not replace `bin/level99.map`.
+- [The game](scripts/generator.gd) and [the Python tool](tools/generate_dungeonNewObjects.py) build byte-identical maps from the same seed and settings. Changing the generator or its rooms can change what a seed produces.
+- `python tools\generate_dungeonNewObjects.py --seed "my-seed" --count 225` writes a map offline, **overwriting** the bundled `bin/level1.map`. Add `--weapon-progression --dungeon-depth 3` to match those settings.
+- If `bin/level99.map` exists, it replaces random generation for new games and later levels; **Generate Dungeon** still generates.
+- Custom, bundled, and older saved maps have no recorded seed, so the main menu shows **Unavailable**.
 
-With weapon progression enabled, depth 1 unlocks the Flame and Bastard swords, then the Battle Axe at depth 2, Ice Sword at 3, Lightning Sword at 4, Morning Star at 5, Spiked Flail at 6, Split Sword at 7, and Super Flame Sword at 8+. Eligible placements use tier pools based on room depth and can roll one tier higher. Locked weapons are removed; duplicate pickups grant 15 XP but leave the equipped weapon unchanged.
-
-The Python tool accepts `--weapon-progression --dungeon-depth 3`. Weapon progression is disabled by default.
+</details>
 
 ---
 
@@ -86,7 +89,7 @@ The Python tool accepts `--weapon-progression --dungeon-depth 3`. Weapon progres
 
 Without a headset, the same page plays as a flat-screen game with keyboard and mouse. The **Enter VR** button tells you if your browser doesn't support immersive VR.
 
-**Prefer a pure browser game?** Try [Dungeon Stomp Three.js on itch.io](https://moonwho101.itch.io/dungeon-stomp-threejs), a separate JavaScript/WebGL edition. There's also a [WebXR build on itch.io](https://moonwho101.itch.io/dungeon-stomp-vr).
+**Prefer a pure browser game?** Try [Dungeon Stomp Three.js on itch.io](https://moonwho101.itch.io/dungeon-stomp-threejs), a separate JavaScript/WebGL edition.
 
 <details>
 <summary><strong>🔧 Under the hood: the Web export</strong></summary>
@@ -97,10 +100,9 @@ Without a headset, the same page plays as a flat-screen game with keyboard and m
   godot --headless --xr-mode off --path . --export-release "DungeonStomp" docs/index.html
   ```
 
-- The web build is single-threaded, with extension support and PWA mode disabled, and uses Godot's Compatibility renderer. Immersive WebXR needs HTTPS and a user gesture, and GitHub Pages provides HTTPS.
-- The [XR rig](scripts/xr_rig.gd) is created when the WebXR session starts. It reads the browser's standard `thumbstick` / `thumbstick_click` inputs, and the buttons match the native Quest controls. Leaving the headset session returns you to the paused desktop menu.
-- The [data export plugin](addons/data_export/plugin.gd) packs the needed asset types from `Assets/`, `bin/`, `Sounds/`, and `Midi/` into the web PCK, which [DataPaths](scripts/data_paths.gd) reads from `res://`.
-- In a browser window, the menu scales up to 3× with sharp MSDF text. Inside the headset, it keeps its normal VR size.
+- The build is single-threaded and uses Godot's Compatibility renderer, with spotlights off. Immersive WebXR needs HTTPS and a user gesture; GitHub Pages provides the HTTPS.
+- The [XR rig](scripts/xr_rig.gd) exists only while a WebXR session runs. Buttons match the native Quest controls, and leaving the session returns you to the paused desktop menu.
+- The [data export plugin](addons/data_export/plugin.gd) packs only the file types the game reads, keeping `index.pck` under GitHub's 100 MB file limit.
 
 </details>
 
@@ -108,38 +110,60 @@ Without a headset, the same page plays as a flat-screen game with keyboard and m
 
 ## 🥽 Meta Quest 3 — native APK
 
-For the full-fidelity standalone experience, **[get Dungeon Stomp from the Meta Horizon Store](https://www.meta.com/experiences/dungeon-stomp/1509871762208034/)** or **[install it from SideQuest](https://sidequestvr.com/app/64231/dungeon-stomp)**. You can also build and sideload the native Android version yourself. Look around with your head, move with the left stick, and turn with the right. **Your right controller is your weapon.** Equip a spell, and the same hand becomes your aim.
-
-The Android export declares Quest 2, Quest 3, Quest 3S and Quest Pro support. [Quest 3 measurements](#quest-performance-comparisons) do not establish Quest 2 performance; testing on an actual Quest 2 is needed.
+For the full standalone experience, **[get Dungeon Stomp from the Meta Horizon Store](https://www.meta.com/experiences/dungeon-stomp/1509871762208034/)** or **[install it from SideQuest](https://sidequestvr.com/app/64231/dungeon-stomp)**. It supports Quest 2, Quest 3, Quest 3S, and Quest Pro, though only Quest 3 performance has been [measured](#quest-performance-comparisons). **Your right controller is your weapon.** Equip a spell, and the same hand becomes your aim.
 
 | Quest control | Action |
 |---|---|
-| **Swing the right controller** | Strike with the equipped melee weapon; with any weapon or staff, open the door, chest, or barrel you are near and facing |
+| **Swing the right controller** | Strike with a melee weapon; with any weapon or staff, open the door, chest, or barrel you are near and facing |
 | Right trigger | Cast the equipped spell / select on the floating menu |
 | Left stick / click | Move toward where you're looking / toggle sprint |
 | Right stick ← → | Smooth turn |
-| A / B | Jump / open a door or chest |
+| A / B | Jump / open a door or chest (back in menus) |
 | X / Y | Previous / next weapon or spell |
 | Left trigger or left menu button | Pause / resume |
 
-**Build and install:** Open [project.godot](project.godot) in Godot **4.7.2**, install the matching export templates, and set the Android SDK and Java SDK paths. In **Project → Export**, choose **`dungeonstomp`** (lowercase) and export a debug APK. With Developer Mode enabled on your Quest and USB debugging authorized, run:
+### 🖐️ Hand tracking gestures
+
+Put the controllers down and the game switches to your hands; pick them up and it switches back. It works in the Quest build and in browsers with WebXR hand tracking, once hand tracking is enabled in the headset's settings. The left hand moves you; the right hand fights and casts.
+
+| Gesture | Action |
+|---|---|
+| **Swing your right fist** | Strike, or open the door, chest, or barrel you are near and facing |
+| **Close your left hand (fist or pinch) and push** | Grab a joystick: forward/back walks, further forward sprints, sideways turns. Let go to stop |
+| Right index pinch | Cast the equipped spell / select in menus |
+| Right index pinch + drag sideways | Turn (with a weapon equipped) |
+| Right middle-finger pinch | Next weapon or spell; drag sideways to scroll |
+| Close an open hand | Open a nearby door or chest; otherwise pull the loot you're reaching for |
+| Flick both hands up | Jump |
+| Hold your open left palm up to your face until it lights up gold | Menu / back / resume |
+
+**Right-hand spell signs** cast even with a weapon equipped. Hold the sign until your palm lights up and clicks, then push it at the target:
+
+| Sign | Spell |
+|---|---|
+| Open palm, facing forward | Fireball, or the equipped spell |
+| Index and middle finger | Magic Missile |
+| Index and little finger ("horns") | Lightning |
+| Open palm held over your heart (no push) | Healing, if you are hurt |
+
+Hand-aimed spells bend slightly towards a monster near your aim. **Options → Hand Tracking** turns gestures or spell signs off. **Left Hand Strafes** gives a twin-stick layout: the left hand strafes and a right pinch + drag turns. **Always Show Hands** also draws your gauntlets while you hold controllers.
+
+**Build and install:** Open [project.godot](project.godot) in Godot **4.7.2**, install the export templates, and set the Android and Java SDK paths. Export a debug APK with the **`dungeonstomp`** preset (lowercase). With Developer Mode on and USB debugging authorized, run:
 
 ```sh
 adb install -r "Dungeon Stomp.apk"
 ```
 
-Launch **Dungeon Stomp** from **Unknown Sources**. After installation, it needs no PC connection.
+Then launch **Dungeon Stomp** from **Unknown Sources**.
 
 <details>
 <summary><strong>🔧 Under the hood: the Quest build</strong></summary>
 
-- **Package:** A Gradle-built `arm64-v8a` APK with XR mode enabled.
-- **Rendering:** Godot's Mobile renderer (Vulkan). The [OpenXR rig](scripts/xr_rig.gd) enables dynamic foveation and requests the chosen refresh rate.
-- **VR graphics options:** Options → VR Graphics Auto selects 1.0× resolution on Quest 3/3S and 0.85× on other headsets, with 2× MSAA and 90 Hz for Quest 3/3S or 72 Hz for Quest 2/Pro and other devices. Turn Auto off for manual 0.70×–1.25× resolution, Off/2×/4× MSAA, and 72/80/90/96/100/120 Hz. If a rate is unavailable, OpenXR requests the fastest supported rate below it, or keeps the runtime rate if none is lower. Manual choices are retained when Auto is enabled. Restart to apply changes. Higher values can reduce FPS; these defaults need headset testing and do not guarantee performance. Native OpenXR only; desktop and WebXR are unaffected.
-- **Sky:** On by default; toggle it in Options. Existing saved preferences are preserved.
-- **Spotlights:** VR Graphics Auto disables spotlights and their halo/core glow on all headsets. Turn Auto off to change “Spotlights and Glow”; the manual choice is saved. Restart to apply. Point lights, combat lights, and desktop are unchanged; spotlights are always disabled in WebXR.
-- **Tracking:** One tracked meter maps to 60 dungeon units. Swing speed is measured relative to your head, so walking forward with a still sword doesn't count as a swing. Each swing can hit a given monster only once. A swing also opens the nearest closed door, chest, or barrel within 2 m that you are facing, unless a wall is in the way; spell staffs can open things but deal no melee damage.
-- **Data:** The [data export plugin](addons/data_export/plugin.gd) packs `Assets/`, `bin/`, `Sounds/`, and `Midi/` into the APK, so there's nothing extra to copy to the headset.
+- **Package:** A Gradle-built `arm64-v8a` APK using Godot's Mobile renderer (Vulkan) with dynamic foveation. The [data export plugin](addons/data_export/plugin.gd) packs all game data inside it.
+- **VR Graphics:** **Automatic Graphics** uses 2× MSAA with spotlights off, at 1.0× resolution and 90 Hz on Quest 3/3S, or 0.85× and 72 Hz on other headsets. Turn it off to choose 0.70×–1.25× resolution, Off/2×/4× MSAA, 72–120 Hz, and spotlights yourself. An unsupported rate falls back to the next one below. Restart to apply. Native OpenXR only.
+- **Melee:** One tracked meter is 60 dungeon units. Swing speed is measured relative to your head, so walking with a still sword isn't a swing, and each swing hits a monster only once. Swings open things within 2 m, but not through walls.
+- **Hand tracking:** [HandGestures](scripts/hand_gestures.gd) works from joint positions alone, so Quest, WebXR, and PCVR share it; its tuning constants are at the top. Good lighting helps with fast swings.
+- **Tuning gestures:** Debug builds log each hand's gesture, finger curls, and palm: `adb logcat -s godot | findstr HAND`. `HandPoseSim.measured()` turns logged curls into test hands.
 
 </details>
 
@@ -154,24 +178,19 @@ Open [project.godot](project.godot) in Godot **4.7.2** and press **F5**. Click t
 | **WASD** / arrows | Left stick | Move |
 | Mouse | Right stick | Look |
 | **Left-click** | Right trigger | Attack / cast |
-| **Shift** | Left stick click | Sprint |
+| **Shift** | Left trigger / left stick click | Sprint |
 | **Space** | A | Jump |
 | **E** | X | Open a door or chest |
-| **Q / Z** | Bumpers / D-pad ← → | Cycle weapons and spells |
+| **Q / Z** | Bumpers / D-pad ← → / Y | Cycle weapons and spells |
 | **Esc** | Start | Pause / resume |
 | **G** | — | Generate a brand-new dungeon |
 | **F** | — | Toggle fly mode (Space / C to rise and sink) |
 | **M** · **H** · **N** | D-pad ↑ · — · D-pad ↓ | Toggle music · HUD · normal maps |
+| **I** · **K** | Back · — | Cheats: god mode · unlock every weapon and add spells |
 
-**Distribute a Windows build** with the **`Windows Desktop`** preset. It produces an x86-64 `DungeonStomp.exe` with an embedded PCK. The classic data still loads from disk, so ship these folders next to the executable:
+**Options** also covers the sky, fullscreen, look sensitivity, and vibration.
 
-```text
-DungeonStomp.exe
-Assets/
-bin/
-Sounds/
-Midi/
-```
+**Distribute a Windows build** with the **`Windows Desktop`** preset, and ship the `Assets/`, `bin/`, `Sounds/`, and `Midi/` folders next to `DungeonStomp.exe`; the game reads them from disk.
 
 If an OpenXR runtime and headset are active, Windows starts in **PCVR**. To force the flat-screen view, launch `DungeonStomp.exe -- --no-xr`.
 
@@ -184,19 +203,17 @@ If an OpenXR runtime and headset are active, Windows starts in **PCVR**. To forc
 | [scripts/game.gd](scripts/game.gd) | Main controller: world building, player, combat, items, saving, and the frame loop |
 | [scripts/monster.gd](scripts/monster.gd) | Monster AI states, personalities, spellcasting, and stats |
 | [scripts/generator.gd](scripts/generator.gd) | Seeded procedural dungeon generator using the same RNG as the browser edition |
-| [scripts/xr_rig.gd](scripts/xr_rig.gd) | OpenXR/WebXR rig, controller-tracked melee, and VR controls |
-| [scripts/md2.gd](scripts/md2.gd) · [scripts/tds.gd](scripts/tds.gd) · [scripts/parsers.gd](scripts/parsers.gd) | Runtime loaders for Quake II MD2 models, 3D Studio props, and classic level data |
-| [scripts/effects.gd](scripts/effects.gd) · [scripts/materials.gd](scripts/materials.gd) | Dynamic lights, particles, blood, floating text, and PBR materials |
+| [scripts/xr_rig.gd](scripts/xr_rig.gd) | OpenXR/WebXR rig, tracked melee, and VR controls |
+| [scripts/hand_gestures.gd](scripts/hand_gestures.gd) · [scripts/hand_visual.gd](scripts/hand_visual.gd) · [scripts/hand_pose_sim.gd](scripts/hand_pose_sim.gd) | Hand gestures, gauntlet rendering, and simulated hands |
+| [scripts/md2.gd](scripts/md2.gd) · [scripts/tds.gd](scripts/tds.gd) · [scripts/parsers.gd](scripts/parsers.gd) · [scripts/data_paths.gd](scripts/data_paths.gd) | Runtime loaders for Quake II MD2 models, 3D Studio props, and classic level data |
+| [scripts/effects.gd](scripts/effects.gd) · [scripts/materials.gd](scripts/materials.gd) · [scripts/space_sky.gd](scripts/space_sky.gd) | Lights, particles, blood, floating text, materials, and the sky |
 | [scripts/audio.gd](scripts/audio.gd) | Positional sound effects and MP3 music |
 | [scripts/ui.gd](scripts/ui.gd) · [scripts/minimap.gd](scripts/minimap.gd) | Menus, HUD, and radar minimap |
 | [scripts/gamepad.gd](scripts/gamepad.gd) · [scripts/collision.gd](scripts/collision.gd) | Gamepad input and world collision |
-| [addons/data_export/](addons/data_export/) | Packs raw game data into Android and Web PCKs |
+| [addons/data_export/](addons/data_export/) | Packs game data into Android and Web builds, and adds the Quest manifest entries |
 | [docs/](docs/) | Live WebXR build served by GitHub Pages |
-| [tests/](tests/) | Headless tests, visual fixtures, and recorded Quest performance captures |
-| [tools/](tools/) | Python asset, level, and Quest performance tooling |
-
-Repeated opaque, non-interactive 3DS props are instanced in spatial batches; pickups, openable containers, and transparent props remain independent.
-Particle and blood uploads grow and shrink with the live pools. The minimap uses spatial cells for nearby entities and the collision actor grid for moving monsters.
+| [tests/](tests/) | Automated tests, test levels, and recorded Quest performance captures |
+| [tools/](tools/) | Python tools that build rooms, models, textures, and maps, plus Quest performance scripts |
 
 ### Run the tests
 
@@ -204,95 +221,48 @@ Particle and blood uploads grow and shrink with the live pools. The minimap uses
 godot --headless --xr-mode off --path . -s res://tests/test_runner.gd
 ```
 
-`--xr-mode off` keeps the headless run from waiting on an XR runtime.
+Add options after `--`: `--suite=combat,loot` runs only those suites, `--test=portal` only tests with that in their name, and `--verbose` lists every check. The `rendering` suite reads pixels, so it needs a GPU: drop `--headless` to include it.
 
-Run the Python tests with `python -m unittest discover -s tests -p "test_*.py"`, or run just the generator tests with `python -m unittest discover -s tests -p test_generator.py`.
-For byte-for-byte Python/Godot parity checks, put `godot` on `PATH` or set `$env:GODOT_BIN` to the Godot console executable before running that command. Without it, only the cross-language comparison is skipped. Tests write generated maps into temporary directories, not the bundled level.
+| Suites | What they cover |
+|---|---|
+| `player` · `combat` · `loot` · `monsters` | Health, levelling, weapons, spells, chests, doors, the exit portal, and monster AI |
+| `saving` · `dungeons` · `generator` · `generator_menu` | Resuming, descending, walking generated dungeons from start to exit, and seeds |
+| `assets` · `parsers` · `collision` · `props` | Every model, texture, sound, and song loads; file formats; physics; batching |
+| `effects` · `minimap` · `options` · `rendering` | Particles and lights, the radar, saved options, and rendered pixels |
+| `xr` · `hands` | VR swings, locomotion, WebXR sessions, and hand gestures |
+
+To add a test, write a `test_*` method in [tests/suites/](tests/suites/); [Fakes.dungeon_game()](tests/support/fakes.gd) gives you a playable game. Tests also fail on logged errors or leaked nodes, and never touch your saved run.
+
+`python -m unittest discover -s tests -p "test_*.py"` checks that the Python generator matches the game and that the cathedral matches its builder. Set `$env:GODOT_BIN` to the Godot console executable (or put `godot` on `PATH`), or the map comparison is skipped.
 
 ### Quest performance comparisons
 
-Use **OVR Metrics Tool on the headset**, not desktop or simulated-XR FPS. The current
-[Meta performance requirement](https://developers.meta.com/horizon/resources/vrc-quest-performance-1/)
-requires sustained rendering at least 60 FPS and an interactive refresh rate of at least 72 Hz.
-Auto requests 90 Hz on Quest 3/3S and 72 Hz on Quest 2/Pro and other devices. In a
-[recorded Quest 3 session](tests/performance/quest3-20261216-215155-summary.md), 26m 19s
-at 90 Hz and 0.85× scale (1428 × 1496 per eye) averaged 89.44 app FPS, with one
-one-second sample below 60 FPS. This is a historical run, not a guarantee for the current
-build, another route, or another headset. Even FPS above 60 can miss display frames at
-90 Hz; measure sustained performance on the headset rather than treating an average as a store pass.
+The latest [Quest 3 session](tests/performance/quest3-20261223-114252-summary.md) ran the default graphics settings (1.0×, 90 Hz) for 18 minutes and averaged **88.8 FPS**, with 4 one-second samples below 60. Quest 2, Quest 3S, and Quest Pro haven't been measured. [Meta requires](https://developers.meta.com/horizon/resources/vrc-quest-performance-1/) a sustained 60 FPS, which an average doesn't prove.
 
-Lowering Quest 3 CPU/GPU levels via ADB is only an approximation, not Quest 2 emulation.
-Debug property values alone do not prove that the runtime honored them: record actual
-CPU/GPU levels and frequencies alongside frame timings, and validate on Quest 2 hardware.
-
-For a rough lower-power comparison on Quest 3, connect an authorized headset over USB or
-wireless ADB, launch the APK, and run in PowerShell from the repository root:
+Record with **OVR Metrics Tool on the headset**; desktop and simulated-XR FPS don't count. Then pull the newest capture into `tests/performance/` with a summary compared to the previous one:
 
 ```powershell
-.\tools\quest_throttle.ps1
-.\tools\quest_throttle.ps1 -c  # reset the settings after testing
+python tools/quest_perf_capture.py   # --list, --capture, --csv, --serial and more: see --help
 ```
 
-The script sets CPU/GPU levels to `2`, texture width/height to `1440`/`1584`, and
-dynamic/fixed foveation to `0`/`3`. `-c` sets CPU/GPU levels to `-1`,
-texture width/height to `0`/`0`, and dynamic/fixed foveation to `1`/`0`;
-it does **not** restore previous custom values.
-If multiple devices are connected, add `-Serial <adb-serial>` (see `adb devices`);
-if ADB is not on PATH, add `-AdbPath C:\platform-tools\adb.exe`.
-Successful commands do not establish that the runtime honored the requests or that clocks
-are locked. Check actual settings, clocks and timings with OVR Metrics. Quest 3 hardware and its
-automatic graphics settings differ from Quest 2, so this is not Quest 2 emulation or a
-substitute for testing on a Quest 2. For a closer comparison, disable VR Graphics Auto,
-select 0.85× resolution, 2× MSAA and 72 Hz, and disable spotlights; restart to apply.
-These settings still use the Quest 3's eye-buffer size and hardware.
+<details>
+<summary><strong>🔧 Under the hood: controlled comparisons</strong></summary>
 
-The opt-in `--perf-test` launch flag defaults to the cathedral fixture, ignores saved
-runs/options, and blocks writes to game storage for that session. Without it, all release
-settings and save behavior are unchanged. Add `--autostart` to enter the fixture immediately.
-Use `--test-level=rotunda`, `--test-level=long_corridor`, or an existing monster-lair fixture
-for additional routes. Existing `--pos=x,y,z` / `--rot=yaw,pitch` flags allow fixed starting views.
+`--perf-test` loads the cathedral (or any `--test-level`) and neither reads nor writes saves or options. Add `--autostart` to skip the menu, and at most one change to compare against that baseline:
 
-Compare one change at a time against the same `--perf-test` baseline:
-
-| Additional flag | Isolated comparison |
+| Additional flag | What it isolates |
 |---|---|
-| `--perf-disable=lamp-lights` | Hide pooled lamp omni/spot lights; retain lamp glows and directional/ambient lighting |
-| `--perf-disable=dynamic-lights` | Hide pooled spell/teleporter/explosion lights without changing pool ownership or gameplay |
-| `--perf-disable=glare` | Submit no lamp halo/core instances; retain actual lights and other effects |
-| `--perf-disable=normal-maps` | Disable normal-map shading for this session |
-| `--perf-scale=1.0`, `--perf-scale=1.1` or `--perf-scale=1.25` | Compare OpenXR eye-buffer resolutions against the 0.85 diagnostic baseline |
+| `--perf-disable=lamp-lights` | Lamp lights; their glow stays |
+| `--perf-disable=dynamic-lights` | Spell, portal, and explosion lights |
+| `--perf-disable=glare` | Lamp glow; the lights stay |
+| `--perf-disable=normal-maps` | Normal-map shading |
+| `--perf-scale=1.0`, `1.1` or `1.25` | Eye-buffer resolution, against the 0.85× baseline (native OpenXR only) |
 
-Light/glare comparisons retain CPU simulation and uploads so they primarily isolate rendering
-cost. Scale overrides apply to native OpenXR, not desktop, simulated XR, or WebXR.
-Overrides without `--perf-test`, unknown performance flags, invalid values and duplicate
-performance flags fail startup explicitly. Nothing here changes the release defaults.
+- **On the headset:** export a separate APK with **Command Line > Extra Args** set to `-- --perf-test --autostart` plus the flag; the leading `--` is required. Clear Extra Args before a store build.
+- **Compare fairly:** keep the map, route, and warm-up identical. Look at p95/p99 and dropped frames as well as the average, and don't add CPU and GPU times together; they overlap.
+- **Approximate a slower headset:** `.\tools\quest_throttle.ps1` asks a connected Quest 3 for lower CPU/GPU levels, and `-c` resets them to defaults. Check the real levels in OVR Metrics. This is not Quest 2 emulation.
 
-For example, launch locally with
-`godot --xr-mode off --path . -- --no-xr --perf-test --autostart --perf-disable=lamp-lights`
-to inspect the comparison visually; this is **not** a device performance test.
-For Android, export a separately named diagnostic APK using the `dungeonstomp` preset.
-In Godot's export options, set **Command Line > Extra Args** (`command_line/extra_args`) to
-`-- --perf-test --autostart --test-level=cathedral` for the baseline (the leading `--` is
-required; the game only reads user arguments), then export separate variants
-with one comparison flag appended. Restore Extra Args afterwards; do not ship a diagnostic
-configuration to the store. Startup logs identify the fixture/settings; OpenXR logs the
-negotiated Hz and eye-buffer size.
-
-Keep the map, starting view, route and workload identical. Capture application FPS (not
-compositor FPS), actual refresh rate, CPU/GPU timings, dropped/stale frames and thermal
-behavior using OVR Metrics. CPU and GPU timings overlap; don't sum them. Review p95/p99 and
-the FPS graph, with dense lighting, combat/spells, HUD, pause/resume and warmed hardware.
-Diagnostic fixtures intentionally skip saves; separately exercise autosaves in a normal
-run using a backed-up save. Full validation follows Meta's content-length-or-45-minute
-procedure on **both Quest 3 and Quest 3S**, distinguishing loading/fades/system overlays.
-An average or a desktop benchmark does not establish a store pass.
-
-After a recorded session, `python tools/quest_perf_capture.py` pulls the newest OVR Metrics
-CSV over ADB into `tests/performance/` and writes a Markdown summary compared with the
-previous local capture (`--list`, `--capture <YYYYMMDD_HHMMSS>`, `--csv <file>`;
-`--serial <device>` selects a headset). Existing CSVs and summaries are not overwritten
-unless `--force` is supplied; see `--help` for comparison and output options. Capture gaps
-can distort time-weighted results, so check the largest inter-sample gap in the summary.
+</details>
 
 ### Test levels
 
@@ -302,16 +272,16 @@ For repeatable visual checks, load a hand-built map instead of the random dungeo
 godot --xr-mode off --path . -- --no-xr --test-level=long_corridor --autostart --pos=0,128,0 --rot=180,0 --screenshot=out.png --screenshot-delay=4
 ```
 
-`--test-level=<name>` loads `tests/levels/<name>.map` (`--test-level` alone loads `bin/level99.map`). It always starts at the map's `startpos` and never reads or writes your saved run. `--rot=yaw,pitch` only takes effect together with `--pos`. Use `--xr-simulate` instead of `--no-xr` to check the VR view.
+`--test-level=<name>` loads `tests/levels/<name>.map` (without a name, `bin/level99.map`) and never touches your saved run. `--rot=yaw,pitch` needs `--pos`. Add `--calm` to keep monsters from noticing you, or `--menu=options` to open a menu view.
+
+Use `--xr-simulate` instead of `--no-xr` for the VR view, and add `--xr-simulate-hands=horns@push,fist@side` to show left and right hands as `pose@facing`. Poses are `relaxed`, `open`, `fist`, `two`, `horns`, `pinch` and `middle_pinch`; facings are `flat`, `side`, `push`, `face` and `heart`.
 
 | Map | Use |
 |---|---|
-| [long_corridor](tests/levels/long_corridor.map) | One straight ~14,000-unit corridor with an open far end, no monsters or items. Shows how distant geometry, fog, and the sky meet. |
-| [cathedral](tests/levels/cathedral.map) | ROOM14 (built by `python tools/room_cathedral.py`) with a corridor on all three doors and a dozen torches. |
-| [rotunda](tests/levels/rotunda.map) | ROOM08 (built by `python tools/room_rotunda.py`, textures by `python tools/rotunda_textures.py`) with a corridor on all four doors and eight torches. |
-| [slith_lair](tests/levels/slith_lair.map) | Slith model, weapon, and health bar. |
-| [xenoid_lair](tests/levels/xenoid_lair.map) | Xenoid model and health bar. |
-| [chickenman_lair](tests/levels/chickenman_lair.map) | Chickenman model and health bar. |
+| [long_corridor](tests/levels/long_corridor.map) | ~14,000 units of straight corridor: distant geometry, fog, and sky |
+| [cathedral](tests/levels/cathedral.map) | ROOM14, built by [room_cathedral.py](tools/room_cathedral.py) |
+| [rotunda](tests/levels/rotunda.map) | ROOM08, built by [room_rotunda.py](tools/room_rotunda.py) |
+| [slith_lair](tests/levels/slith_lair.map) · [xenoid_lair](tests/levels/xenoid_lair.map) · [chickenman_lair](tests/levels/chickenman_lair.map) | One monster each: model, weapon, and health bar |
 
 ---
 
@@ -326,41 +296,11 @@ godot --xr-mode off --path . -- --no-xr --test-level=long_corridor --autostart -
 | Browser | [Dungeon Stomp Three.js](https://github.com/moonwho101/DungeonStompThreejs): JavaScript / WebGL |
 | **Now** | **Dungeon Stomp Godot: Quest 3, WebXR, and Windows** ⬅ you are here |
 
-This edition keeps that lineage in the files themselves. GDScript reads the [classic level data](scripts/parsers.gd), [Quake II–format MD2 characters and weapons](scripts/md2.gd), and [3D Studio props](scripts/tds.gd) at runtime. The sword you swing in VR is still the same MD2 model from two decades ago. The difference is that your hand now supplies the motion.
+This edition keeps that lineage in the files themselves. GDScript reads the [classic level data](scripts/parsers.gd), [Quake II–format MD2 characters and weapons](scripts/md2.gd), and [3D Studio props](scripts/tds.gd) at runtime. The sword you swing in VR is the same MD2 model from two decades ago; your hand now supplies the motion.
 
 ### MD2 model creators
 
-- 🐺 ALPHA Werewolf — Andrew "ALPHAwolf" Gilmour
-- 🧚 Bauul, Hueteotl, Winter's Faerie — Evil Bastard
-- 🐎 Centaur — Scarecrow
-- 🪲 Bug (Q2) — Tatey
-- 💀 Corpse — Neuralstasis
-- 😈 Demoness (Succubus) — Pascal "Firebrandt" Jurock
-- 🐉 Dragon Knight, Ogro — Michael "Magarnigal" Mellor
-- Fulimo — Tim
-- 👺 Goblin — Conrad
-- Grey — RichB
-- Hellspawn — Alcor
-- 🐲 Hydralisk — warlord
-- Ichabod — Adam Ward (Gixter)
-- 👹 Imp — Paul Interrante & Brad Grace
-- Insect — Joe "Ebola" Woodrell
-- Morbo/Brawn — Rowan Crawford (Sumaleth)
-- 🧙 Necromancer — Raven Software
-- Necromicus — Jade Moffatt Jones
-- 🧌 Ogre — Didier "The Doctor" Savanah
-- Orc — Boogieman
-- Perelith Knight — James Green
-- 👻 Phantom, Wraith — Burnt Kona
-- Purgatori — Tom Colby
-- Rider — Blake
-- Sorcerer — E. Villiers
-- 🐙 Tentacle — Marcus Lutz
-- Troll — Thargar
-- Werewolf — Brian Yee
-- 🐔 Chickenman — Frankie Hobbins
-- 👽 Xenoid — Dan Bickell
-- 🦎 Slith — Ryan Butts & Jeramy Cooke
+🐺 ALPHA Werewolf — **Andrew "ALPHAwolf" Gilmour** · 🧚 Bauul, Hueteotl, Winter's Faerie — **Evil Bastard** · 🐎 Centaur — **Scarecrow** · 🪲 Bug (Q2) — **Tatey** · 💀 Corpse — **Neuralstasis** · 😈 Demoness (Succubus) — **Pascal "Firebrandt" Jurock** · 🐉 Dragon Knight, Ogro — **Michael "Magarnigal" Mellor** · Fulimo — **Tim** · 👺 Goblin — **Conrad** · Grey — **RichB** · Hellspawn — **Alcor** · 🐲 Hydralisk — **warlord** · Ichabod — **Adam Ward (Gixter)** · 👹 Imp — **Paul Interrante & Brad Grace** · Insect — **Joe "Ebola" Woodrell** · Morbo/Brawn — **Rowan Crawford (Sumaleth)** · 🧙 Necromancer — **Raven Software** · Necromicus — **Jade Moffatt Jones** · 🧌 Ogre — **Didier "The Doctor" Savanah** · Orc — **Boogieman** · Perelith Knight — **James Green** · 👻 Phantom, Wraith — **Burnt Kona** · Purgatori — **Tom Colby** · Rider — **Blake** · Sorcerer — **E. Villiers** · 🐙 Tentacle — **Marcus Lutz** · Troll — **Thargar** · Werewolf — **Brian Yee** · 🐔 Chickenman — **Frankie Hobbins** · 👽 Xenoid — **Dan Bickell** · 🦎 Slith — **Ryan Butts & Jeramy Cooke**
 
 ---
 
@@ -370,6 +310,6 @@ This edition keeps that lineage in the files themselves. GDScript reads the [cla
 
 ⭐ **If you enjoyed the descent, star the repo. It helps more adventurers find the dungeon.** ⭐
 
-[MIT License](LICENSE) · [Model artists & credits](https://github.com/moonwho101/DungeonStomp#-model-credits) · [Export presets](export_presets.cfg) · [More games on itch.io](https://moonwho101.itch.io/)
+[MIT License](LICENSE) · [Model artists & credits](https://github.com/moonwho101/DungeonStomp#-model-credits) · [Privacy policy](https://moonwho101.github.io/DungeonStompGodot/policy.html) · [More games on itch.io](https://moonwho101.itch.io/)
 
 </div>

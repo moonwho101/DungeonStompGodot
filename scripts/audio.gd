@@ -1,3 +1,5 @@
+# Dungeon Stomp Copyright © 2001-2027 Mark Longo. All rights reserved.
+
 # Sound effects, music and the synthesized pickup chime (port of the audio code in logic.js).
 class_name AudioManager
 extends Node

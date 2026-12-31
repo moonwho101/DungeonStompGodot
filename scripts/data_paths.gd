@@ -1,3 +1,5 @@
+# Dungeon Stomp Copyright © 2001-2027 Mark Longo. All rights reserved.
+
 # Locates the game data (Assets/, bin/, Sounds/, Midi/) on disk.
 # These folders are excluded from Godot's importer (.gdignore), so every file is read at runtime,
 # exactly like the browser version fetches them. In the editor they live in the project folder;

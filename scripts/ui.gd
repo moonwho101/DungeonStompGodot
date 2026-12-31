@@ -1,3 +1,5 @@
+# Dungeon Stomp Copyright © 2001-2027 Mark Longo. All rights reserved.
+
 # HUD, screen overlays and the main/generator/options menus (port of index.html + the HUD code).
 class_name GameUI
 extends CanvasLayer
@@ -6,6 +8,7 @@ const AMBER := Color("#f59e0b")
 const WEAPON_READY := Color("#4ade80")
 const SPELL_EMPTY := Color("#f87171")
 const SHOW_DEBUG_PANEL := false # top-left info panel (mode, position, depth, objects); set false to hide it
+const RANDOM_SEED_TEXT := "Random"
 const WEB_MENU_SCALE := 3.0 # web build only: the browser canvas is much smaller than the 4K layout, so enlarge the menu
 
 const VIGNETTE_SHADER := """
@@ -93,13 +96,20 @@ var _btn_options: Button
 var _btn_controls: Button
 var _btn_webxr: Button # web build only: starts/ends a WebXR session
 var _controls_flat: HBoxContainer
-var _controls_vr: VBoxContainer
+var _controls_vr: HBoxContainer
 var _btn_generate: Button
 var _btn_gen_back: Button
+var _btn_gen_reset: Button
 var _gen_size: HSlider
 var _gen_size_val: Label
 var _gen_seed: LineEdit
 var _gen_seed_display: Label
+var _gen_current_seed: Label
+var _gen_current_row: HBoxContainer # hidden while the loaded dungeon's seed is unknown
+var _gen_seed_hint: Label
+var _btn_seed_clear: Button
+var _btn_use_seed: Button
+var _known_seed := "" # the loaded dungeon's seed, "" when it isn't known
 var _gen_weapon_progression: CheckButton
 var _opt_normal: CheckButton
 var _opt_sky: CheckButton
@@ -110,8 +120,17 @@ var _opt_hud: CheckButton
 var _opt_god: CheckButton
 var _opt_fly: CheckButton
 var _opt_fullscreen: CheckButton
+var _options_left: VBoxContainer
+var _options_right: VBoxContainer
+var _controller_options: VBoxContainer # right column on a flat screen, left on the VR panel (see _fit_menu)
+var _hand_options: VBoxContainer # VR panel only
+var _opt_hands: CheckButton
+var _opt_signs: CheckButton
+var _opt_strafe: CheckButton
+var _opt_show_hands: CheckButton
 var _opt_tip: Label # keyboard shortcuts; hidden on the VR panel
 var _opt_sens: HSlider
+var _look_sensitivity: PanelContainer
 var _opt_sens_val: Label
 var _xr_auto: CheckButton
 var _xr_scale: HSlider
@@ -705,6 +724,13 @@ const GAMEPAD_CONTROLS := [["L-Stick", "Move (L3 Sprint)"], ["R-Stick", "Look (R
 const VR_CONTROLS := [["L-Stick", "Move (click to Sprint)"], ["R-Stick", "Turn"], ["Swing", "Melee Attack / Open"],
 	["R-Trigger", "Cast Spell / Select"], ["A", "Jump"], ["B", "Open Door / Chest / Back"], ["X / Y", "Switch Weapon"],
 	["L-Trigger / Menu", "Menu"]]
+const HAND_CONTROLS := [["L-Fist / Pinch + Push", "Walk (further to Sprint)"], ["... Sideways", "Turn"],
+	["R-Pinch + Drag", "Turn (weapon in hand)"],
+	["Swing Fist", "Melee Attack / Open"], ["R-Pinch", "Cast Equipped Spell / Select"],
+	["R-Middle Pinch", "Next Weapon (drag to scroll)"], ["Grab", "Open Door / Chest / Pull Loot"],
+	["Both Hands Up", "Jump"], ["Hold L-Palm to Face", "Menu / Back"]]
+const SIGN_CONTROLS := [["Open Palm + Push", "Fireball"], ["Two Fingers + Push", "Magic Missile"],
+	["Horns + Push", "Lightning"], ["Palm over Heart", "Healing"]]
 
 
 # Vector divider (line - diamond - line); drawn rather than typed so it renders identically on every platform.
@@ -860,6 +886,16 @@ func _fit_menu() -> void:
 		_controls_vr.visible = in_vr
 		_opt_fullscreen.visible = not in_vr
 		_opt_tip.visible = not in_vr
+		_hand_options.visible = in_vr
+		# The head does the looking in VR, so these have no effect there.
+		_opt_invert.visible = not in_vr
+		_look_sensitivity.visible = not in_vr
+		# Hand Tracking fills the right column in VR, so the shortened Controller section balances the left one.
+		var column := _options_left if in_vr else _options_right
+		if _controller_options.get_parent() != column:
+			_controller_options.reparent(column, false)
+			if not in_vr:
+				column.move_child(_controller_options, 0)
 	if _menu_dim != null:
 		_menu_dim.visible = _menu.visible and not in_vr
 	var scaled := not in_vr and not _menu_original_fonts.is_empty()
@@ -1027,6 +1063,13 @@ func _slider_block(field: Array, slider: HSlider) -> PanelContainer:
 	return panel
 
 
+func _card(content: Control) -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", _style(Color(1, 1, 1, 0.035), Color(1, 1, 1, 0.07), 1, 8, 14, 10))
+	panel.add_child(content)
+	return panel
+
+
 func _view_header(text: String) -> VBoxContainer:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
@@ -1158,11 +1201,53 @@ func _build_menu(root: Control) -> void:
 	var gen := VBoxContainer.new()
 	gen.add_theme_constant_override("separation", 12)
 	gen.add_child(_view_header("Dungeon Generator"))
-	var gen_columns := HBoxContainer.new()
-	gen_columns.add_theme_constant_override("separation", 18)
-	var layout := _section("Dungeon")
-	layout.custom_minimum_size.x = 300
-	var size_row := _field_label("Rooms / Objects", "225")
+	var seed_box := VBoxContainer.new()
+	seed_box.custom_minimum_size.x = 540
+	seed_box.add_theme_constant_override("separation", 8)
+	seed_box.add_child(_label("Seed", _font, 17, TEXT))
+	var seed_row := HBoxContainer.new()
+	seed_row.add_theme_constant_override("separation", 8)
+	_gen_seed = LineEdit.new()
+	_gen_seed.placeholder_text = RANDOM_SEED_TEXT
+	_gen_seed.max_length = 32
+	_gen_seed.add_theme_font_override("font", _font)
+	_gen_seed.add_theme_font_size_override("font_size", 17)
+	_gen_seed.add_theme_color_override("font_color", TEXT)
+	_gen_seed.add_theme_color_override("font_placeholder_color", MUTED)
+	_gen_seed.add_theme_color_override("caret_color", GOLD)
+	_gen_seed.add_theme_stylebox_override("normal", _style(Color(0, 0, 0, 0.35), Color(1, 1, 1, 0.15), 1, 6, 12, 9))
+	_gen_seed.add_theme_stylebox_override("focus", _focus_ring(6))
+	_gen_seed.text_changed.connect(func(text: String):
+		_update_seed_state()
+		if not _syncing:
+			game.save_generation_options({"seed": text.strip_edges()}))
+	_gen_seed.custom_minimum_size.y = 46
+	_gen_seed.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	seed_row.add_child(_gen_seed)
+	_btn_seed_clear = _menu_button("Clear")
+	_btn_seed_clear.pressed.connect(_on_seed_key.bind("Clear"))
+	seed_row.add_child(_btn_seed_clear)
+	var seed_keypad_button := _menu_button("Number Pad")
+	seed_keypad_button.pressed.connect(_on_open_seed_keypad)
+	seed_row.add_child(seed_keypad_button)
+	seed_box.add_child(seed_row)
+	_gen_seed_hint = _label("", _font, 15, MUTED)
+	seed_box.add_child(_gen_seed_hint)
+	_gen_current_row = HBoxContainer.new()
+	_gen_current_row.add_theme_constant_override("separation", 12)
+	_gen_current_row.add_child(_label("This dungeon", _font, 17, TEXT))
+	_gen_current_seed = _label("", _font_bold, 17, GOLD)
+	_gen_current_seed.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_gen_current_seed.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_gen_current_row.add_child(_gen_current_seed)
+	_btn_use_seed = _menu_button("Use This Seed")
+	_btn_use_seed.pressed.connect(_on_use_current_seed)
+	_gen_current_row.add_child(_btn_use_seed)
+	_gen_current_row.visible = false
+	seed_box.add_child(_gen_current_row)
+	gen.add_child(_card(seed_box))
+	_update_seed_state()
+	var size_row := _field_label("Dungeon Size", "225")
 	_gen_size_val = size_row[1]
 	_gen_size = _slider(150, 600, 25)
 	_gen_size.value = 225
@@ -1170,60 +1255,29 @@ func _build_menu(root: Control) -> void:
 		_gen_size_val.text = str(int(v))
 		if not _syncing:
 			game.save_generation_options({"numObjectsToPlace": int(v)}))
-	layout.add_child(_slider_block(size_row, _gen_size))
+	gen.add_child(_slider_block(size_row, _gen_size))
 	_gen_weapon_progression = _toggle("Weapon Progression")
-	_gen_weapon_progression.tooltip_text = "Start with two weapons; unlock one per depth. Rare finds can come from the next tier."
 	_gen_weapon_progression.toggled.connect(func(on: bool):
 		if not _syncing:
 			game.save_generation_options({"weaponProgression": on}))
-	layout.add_child(_gen_weapon_progression)
-	var progression_hint := _label("Start with two weapons; unlock more as you descend.", _font, 15, Color("#cbd5e1"))
-	progression_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	layout.add_child(progression_hint)
-	gen_columns.add_child(layout)
-	var seed_section := _section("Seed")
-	seed_section.custom_minimum_size.x = 300
-	var seed_box := VBoxContainer.new()
-	seed_box.add_theme_constant_override("separation", 8)
-	var seed_row := _field_label("Seed", "optional")
-	(seed_row[1] as Label).add_theme_color_override("font_color", MUTED)
-	seed_box.add_child(seed_row[0])
-	_gen_seed = LineEdit.new()
-	_gen_seed.placeholder_text = "Leave empty for random"
-	_gen_seed.max_length = 32
-	_gen_seed.add_theme_font_override("font", _font)
-	_gen_seed.add_theme_font_size_override("font_size", 17)
-	_gen_seed.add_theme_color_override("font_color", TEXT)
-	_gen_seed.add_theme_color_override("font_placeholder_color", Color("#cbd5e1"))
-	_gen_seed.add_theme_color_override("caret_color", GOLD)
-	_gen_seed.add_theme_stylebox_override("normal", _style(Color(0, 0, 0, 0.35), Color(1, 1, 1, 0.15), 1, 6, 12, 9))
-	_gen_seed.add_theme_stylebox_override("focus", _focus_ring(6))
-	_gen_seed.text_changed.connect(func(text: String):
-		if not _syncing:
-			game.save_generation_options({"seed": text.strip_edges()}))
-	_gen_seed.custom_minimum_size.y = 46
-	seed_box.add_child(_gen_seed)
-	var seed_buttons := HBoxContainer.new()
-	seed_buttons.add_theme_constant_override("separation", 8)
-	var seed_keypad_button := _menu_button("Number Pad")
-	seed_keypad_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	seed_keypad_button.pressed.connect(_on_open_seed_keypad)
-	seed_buttons.add_child(seed_keypad_button)
-	var seed_clear_button := _menu_button("Clear")
-	seed_clear_button.name = "SeedClear"
-	seed_clear_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	seed_clear_button.pressed.connect(_on_seed_key.bind("Clear"))
-	seed_buttons.add_child(seed_clear_button)
-	seed_box.add_child(seed_buttons)
-	var seed_hint := _label("Reuse a seed to recreate a dungeon.", _font, 15, Color("#cbd5e1"))
-	seed_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	seed_box.add_child(seed_hint)
-	var seed_panel := PanelContainer.new()
-	seed_panel.add_theme_stylebox_override("panel", _style(Color(1, 1, 1, 0.035), Color(1, 1, 1, 0.07), 1, 8, 14, 10))
-	seed_panel.add_child(seed_box)
-	seed_section.add_child(seed_panel)
-	gen_columns.add_child(seed_section)
-	gen.add_child(gen_columns)
+	# The toggle shares one card with its description, so the card draws the background instead of the toggle.
+	var toggle_clear := _style(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 8, 14, 6)
+	_gen_weapon_progression.add_theme_stylebox_override("normal", toggle_clear)
+	_gen_weapon_progression.add_theme_stylebox_override("pressed", toggle_clear)
+	var hint_margin := MarginContainer.new()
+	hint_margin.add_theme_constant_override("margin_left", 14)
+	hint_margin.add_theme_constant_override("margin_right", 14)
+	hint_margin.add_theme_constant_override("margin_bottom", 10)
+	hint_margin.add_child(_label("Basic weapons first, stronger ones in deeper dungeons.", _font, 15, MUTED))
+	var progression_box := VBoxContainer.new()
+	progression_box.add_theme_constant_override("separation", 0)
+	progression_box.add_child(_gen_weapon_progression)
+	progression_box.add_child(hint_margin)
+	var progression_card := PanelContainer.new()
+	progression_card.add_theme_stylebox_override("panel", _style(Color(1, 1, 1, 0.035), Color(1, 1, 1, 0.07), 1, 8))
+	progression_card.add_child(progression_box)
+	gen.add_child(progression_card)
+	gen.add_child(_tip("Replaces this dungeon and keeps your hero. Later dungeons use these settings too."))
 	var gen_buttons := HBoxContainer.new()
 	gen_buttons.add_theme_constant_override("separation", 10)
 	_btn_gen_back = _menu_button("Back")
@@ -1231,7 +1285,11 @@ func _build_menu(root: Control) -> void:
 	_btn_gen_back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_btn_generate.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_btn_generate.size_flags_stretch_ratio = 1.6
+	_btn_gen_reset = _menu_button("Reset")
+	_btn_gen_reset.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_gen_reset.pressed.connect(_on_reset_generator)
 	gen_buttons.add_child(_btn_gen_back)
+	gen_buttons.add_child(_btn_gen_reset)
 	gen_buttons.add_child(_btn_generate)
 	gen.add_child(gen_buttons)
 	outer.add_child(gen)
@@ -1239,8 +1297,8 @@ func _build_menu(root: Control) -> void:
 
 	var seed_keypad := VBoxContainer.new()
 	seed_keypad.add_theme_constant_override("separation", 8)
-	seed_keypad.add_child(_view_header("Seed Number Pad"))
-	_gen_seed_display = _label("Leave empty for random", _font, 20, TEXT)
+	seed_keypad.add_child(_view_header("Enter Seed"))
+	_gen_seed_display = _label(RANDOM_SEED_TEXT, _font, 20, TEXT)
 	_gen_seed_display.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_gen_seed_display.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	seed_keypad.add_child(_gen_seed_display)
@@ -1270,8 +1328,12 @@ func _build_menu(root: Control) -> void:
 	_opt_hud = _toggle("Player HUD")
 	_opt_fullscreen = _toggle("Fullscreen")
 	_opt_music = _toggle("Music")
-	_opt_vibration = _toggle("Controller Vibration")
+	_opt_vibration = _toggle("Vibration")
 	_opt_invert = _toggle("Invert Look Y")
+	_opt_hands = _toggle("Hand Gestures")
+	_opt_signs = _toggle("Spell Signs")
+	_opt_strafe = _toggle("Left Hand Strafes")
+	_opt_show_hands = _toggle("Always Show Hands")
 	_opt_god = _toggle("God Mode")
 	_opt_fly = _toggle("Fly Mode")
 	var columns := HBoxContainer.new()
@@ -1280,27 +1342,39 @@ func _build_menu(root: Control) -> void:
 	left.add_theme_constant_override("separation", 14)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var right := left.duplicate() as VBoxContainer
+	_options_left = left
+	_options_right = right
 	var video := _section("Video")
-	for c in [_opt_normal, _opt_sky, _opt_hud, _opt_fullscreen]:
+	for c in [_opt_fullscreen, _opt_normal, _opt_sky]:
 		video.add_child(c)
 	_btn_xr_graphics = _menu_button("VR Graphics")
+	# These settings only reach native OpenXR; a browser controls its own WebXR resolution and refresh rate.
+	_btn_xr_graphics.visible = not OS.has_feature("web")
 	video.add_child(_btn_xr_graphics)
-	var sound := _section("Audio")
-	sound.add_child(_opt_music)
+	var hud_audio := _section("HUD & Audio")
+	hud_audio.add_child(_opt_hud)
+	hud_audio.add_child(_opt_music)
 	left.add_child(video)
-	left.add_child(sound)
-	var input := _section("Controller")
-	input.add_child(_opt_vibration)
-	input.add_child(_opt_invert)
+	left.add_child(hud_audio)
+	_hand_options = _section("Hand Tracking")
+	_hand_options.add_child(_opt_hands)
+	_hand_options.add_child(_opt_signs)
+	_hand_options.add_child(_opt_strafe)
+	_hand_options.add_child(_opt_show_hands)
+	_controller_options = _section("Controller")
+	_controller_options.add_child(_opt_vibration)
+	_controller_options.add_child(_opt_invert)
 	var sens_row := _field_label("Look Sensitivity", "2.8")
 	_opt_sens_val = sens_row[1]
 	_opt_sens = _slider(1.0, 5.0, 0.2)
 	_opt_sens.value = 2.8
-	input.add_child(_slider_block(sens_row, _opt_sens))
+	_look_sensitivity = _slider_block(sens_row, _opt_sens)
+	_controller_options.add_child(_look_sensitivity)
 	var cheats := _section("Cheats")
 	cheats.add_child(_opt_god)
 	cheats.add_child(_opt_fly)
-	right.add_child(input)
+	right.add_child(_controller_options)
+	right.add_child(_hand_options)
 	right.add_child(cheats)
 	columns.add_child(left)
 	columns.add_child(right)
@@ -1348,7 +1422,14 @@ func _build_menu(root: Control) -> void:
 	_controls_flat.add_child(_controls_list("Keyboard & Mouse", KEYBOARD_CONTROLS, 92))
 	_controls_flat.add_child(_controls_list("Gamepad", GAMEPAD_CONTROLS, 82))
 	ctrl.add_child(_controls_flat)
-	_controls_vr = _controls_list("VR Controllers", VR_CONTROLS, 120)
+	_controls_vr = HBoxContainer.new()
+	_controls_vr.add_theme_constant_override("separation", 28)
+	var vr_left := VBoxContainer.new()
+	vr_left.add_theme_constant_override("separation", 14)
+	vr_left.add_child(_controls_list("VR Controllers", VR_CONTROLS, 150))
+	vr_left.add_child(_controls_list("Right-Hand Spell Signs", SIGN_CONTROLS, 150))
+	_controls_vr.add_child(vr_left)
+	_controls_vr.add_child(_controls_list("Hand Tracking", HAND_CONTROLS, 180))
 	_controls_vr.visible = false
 	ctrl.add_child(_controls_vr)
 	var ctrl_back := _menu_button("Back")
@@ -1428,6 +1509,27 @@ func _build_menu(root: Control) -> void:
 		if not _syncing:
 			game.gamepad.invert_y = on
 			game.save_game_options())
+	_opt_hands.toggled.connect(func(on: bool):
+		if not _syncing:
+			game.hand_gestures = on
+			game.apply_hand_options()
+			game.save_game_options()
+			sync_options())
+	_opt_strafe.toggled.connect(func(on: bool):
+		if not _syncing:
+			game.hand_stick_strafes = on
+			game.apply_hand_options()
+			game.save_game_options())
+	_opt_show_hands.toggled.connect(func(on: bool):
+		if not _syncing:
+			game.always_show_hands = on
+			game.apply_hand_options()
+			game.save_game_options())
+	_opt_signs.toggled.connect(func(on: bool):
+		if not _syncing:
+			game.hand_spell_signs = on
+			game.apply_hand_options()
+			game.save_game_options())
 	_opt_hud.toggled.connect(func(on: bool):
 		if not _syncing:
 			set_hud_visible(on)
@@ -1470,6 +1572,16 @@ func click_resume() -> void:
 func _on_open_generator() -> void:
 	_click_sound()
 	show_menu_view("generator")
+	_sync_generator()
+
+
+func _on_reset_generator() -> void:
+	_click_sound()
+	game.save_generation_options(Game.DEFAULT_GEN_OPTIONS)
+	_sync_generator()
+
+
+func _sync_generator() -> void:
 	_syncing = true
 	_gen_size.value = int(game.gen_options.get("numObjectsToPlace", 225))
 	_gen_size_val.text = str(int(_gen_size.value))
@@ -1477,6 +1589,14 @@ func _on_open_generator() -> void:
 	_gen_seed.text = "" if s == null else str(s)
 	_gen_weapon_progression.button_pressed = game.gen_options.get("weaponProgression", false)
 	_syncing = false
+	_update_seed_state()
+
+
+func _update_seed_state() -> void:
+	var random := _gen_seed.text.strip_edges() == ""
+	_btn_seed_clear.disabled = _gen_seed.text == ""
+	_gen_seed_hint.text = "Leave empty for a new random dungeon each time." if random \
+		else "The same seed and settings always build the same dungeon."
 
 
 func _on_open_seed_keypad() -> void:
@@ -1486,7 +1606,18 @@ func _on_open_seed_keypad() -> void:
 
 
 func _update_seed_display() -> void:
-	_gen_seed_display.text = _gen_seed.text if _gen_seed.text != "" else "Leave empty for random"
+	_gen_seed_display.text = _gen_seed.text if _gen_seed.text != "" else RANDOM_SEED_TEXT
+
+
+func _on_use_current_seed() -> void:
+	_click_sound()
+	_set_seed_text(_known_seed)
+
+
+func _set_seed_text(text: String) -> void:
+	if text != _gen_seed.text:
+		_gen_seed.text = text
+		_gen_seed.text_changed.emit(text)
 
 
 func _on_seed_key(key: String) -> void:
@@ -1500,9 +1631,7 @@ func _on_seed_key(key: String) -> void:
 		_:
 			if text.length() < _gen_seed.max_length:
 				text += key
-	if text != _gen_seed.text:
-		_gen_seed.text = text
-		_gen_seed.text_changed.emit(text)
+	_set_seed_text(text)
 	_update_seed_display()
 
 
@@ -1550,6 +1679,12 @@ func sync_options() -> void:
 	_opt_vibration.button_pressed = game.gamepad.vibration_enabled
 	_opt_invert.button_pressed = game.gamepad.invert_y
 	_opt_hud.button_pressed = is_hud_visible()
+	_opt_hands.button_pressed = game.hand_gestures
+	_opt_signs.button_pressed = game.hand_spell_signs
+	_opt_signs.disabled = not game.hand_gestures
+	_opt_strafe.button_pressed = game.hand_stick_strafes
+	_opt_strafe.disabled = not game.hand_gestures
+	_opt_show_hands.button_pressed = game.always_show_hands
 	_opt_sens.value = game.gamepad.sensitivity
 	_opt_sens_val.text = "%.1f" % game.gamepad.sensitivity
 	_xr_auto.button_pressed = game.xr_graphics_auto
@@ -1602,7 +1737,11 @@ func set_prompt(text: String) -> void:
 
 
 func set_current_seed(seed_text: String) -> void:
-	_current_seed.text = "Seed: %s" % (seed_text if seed_text != "" else "Unavailable")
+	_known_seed = seed_text
+	var known := seed_text != ""
+	_current_seed.text = "Seed: %s" % (seed_text if known else "Unavailable")
+	_gen_current_seed.text = seed_text
+	_gen_current_row.visible = known
 
 
 # Web build only: updates the main menu's VR button (no-op elsewhere, where the button doesn't exist).

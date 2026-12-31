@@ -1,3 +1,5 @@
+# Dungeon Stomp Copyright © 2001-2027 Mark Longo. All rights reserved.
+
 @tool
 extends EditorPlugin
 
@@ -22,6 +24,8 @@ func _exit_tree() -> void:
 # Without com.oculus.supportedDevices, Horizon OS runs the APK in legacy compatibility mode, where
 # xrEnumerateDisplayRefreshRatesFB offers only 72 Hz and the runtime drops back to it right after startup.
 # com.oculus.vr.focusaware=true is required by the store (VRC.Quest.Input.4); XRRig handles the focus changes.
+# Hand tracking is optional (controllers keep working). HIGH frequency is Meta's Fast Motion Mode: sword swings
+# are fast enough to lose tracking at the default rate.
 class QuestManifestPlugin extends EditorExportPlugin:
 	const SUPPORTED_DEVICES := "quest2|quest3|quest3s|questpro"
 
@@ -37,7 +41,22 @@ class QuestManifestPlugin extends EditorExportPlugin:
 	func _get_android_manifest_application_element_contents(_platform: EditorExportPlatform, _debug: bool) -> String:
 		if not _is_openxr():
 			return ""
-		return '\n        <meta-data android:name="com.oculus.supportedDevices" android:value="%s" />\n' % SUPPORTED_DEVICES
+		var contents := '\n        <meta-data android:name="com.oculus.supportedDevices" android:value="%s" />\n' % SUPPORTED_DEVICES
+		if _uses_hand_tracking():
+			contents += '        <meta-data android:name="com.oculus.handtracking.version" android:value="V2.0" />\n'
+			contents += '        <meta-data android:name="com.oculus.handtracking.frequency" android:value="HIGH" />\n'
+		return contents
+
+	func _uses_hand_tracking() -> bool:
+		return _is_openxr() and ProjectSettings.get_setting("xr/openxr/extensions/hand_tracking", false)
+
+	func _get_android_manifest_element_contents(_platform: EditorExportPlatform, _debug: bool) -> String:
+		if not _uses_hand_tracking():
+			return ""
+		return """
+    <uses-permission android:name="com.oculus.permission.HAND_TRACKING" />
+    <uses-feature android:name="oculus.software.handtracking" android:required="false" />
+"""
 
 	func _get_android_manifest_activity_element_contents(_platform: EditorExportPlatform, _debug: bool) -> String:
 		if not _is_openxr():

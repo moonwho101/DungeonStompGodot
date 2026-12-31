@@ -1,8 +1,13 @@
+# Dungeon Stomp Copyright © 2001-2027 Mark Longo. All rights reserved.
+
 # XR support (OpenXR on desktop/Quest, WebXR in the browser): head-tracked view, controller locomotion, a
 # controller-held player weapon rendered in a fixed MD2 pose (frame 0, never animated - the controller supplies
 # all motion), physical swing melee and a world-space panel for the 2D UI. Only created while an XR session is
 # active (OpenXR at startup, WebXR when the menu's VR button starts a session); otherwise the desktop camera
 # path is used unchanged.
+#
+# With hand tracking the same rig is driven by bare hands: HandGestures recognises the gestures, the closed fist
+# holds the weapon, HandVisual draws the hands, and poll() returns the same actions the controllers would.
 #
 # The game's existing `camera` keeps acting as the player body/head proxy (collision, saves, minimap and AI all
 # read it). Each frame the rig moves the XR origin so the tracked head sits on that proxy, and copies the head
@@ -22,6 +27,22 @@ const SWING_SPEED_SMOOTHING := 0.035 # seconds; filters tracking jitter / one-fr
 const SWING_COOLDOWN := 0.3 # seconds after a swing ends before another can start
 const HIT_PADDING := 6.0 # inflates monster boxes for blade hit tests
 const LASER_LENGTH := 4.0 * UNITS_PER_METER
+
+# Hand tracking
+const HAND_SWITCH_TIME := 0.5 # seconds without hands before tracked controllers take over again
+const HAND_WEAPON_LINGER := 0.5 # keep the weapon in place this long after the hand leaves the cameras' view
+const HAND_WEAPON_TILT := deg_to_rad(28.0) # a fist holds a blade straighter up than the controller grip does
+const HAND_ROT_SMOOTHING := 0.045 # seconds at rest; fades out with speed so swings stay immediate
+const HAND_POS_SMOOTHING := 0.02
+const HAND_FAST := 1.5 # m/s
+const HAND_PROFILE := "/interaction_profiles/ext/hand_interaction_ext"
+const NO_PROFILE := "/interaction_profiles/none"
+const MICROGESTURES := ["swipe_left", "swipe_right", "swipe_forward", "swipe_backward", "thumb_tap"]
+const AIM_ASSIST_ANGLE := deg_to_rad(11.0) # hand-aimed spells bend towards a monster this close to the aim line
+const AIM_ASSIST_RANGE := 1800.0
+const SPELL_COLORS := {"MAGIC MISSILE": Color("#38bdf8"), "FIREBALL": Color("#ff6a1a"), "LIGHTNING": Color("#7df9ff"), "HEALING": Color("#4ade80")}
+const MENU_GLOW := Color("#fbbf24")
+const HAND_GLOW := Color("#8fd3ff")
 
 # Weapon fit in the hand. The MD2 frame-0 pose is measured to find the pommel -> tip axis, which is aligned with
 # the controller grip pose -Z (through the closed fist); the blade's flat faces the palm (+X).
@@ -92,6 +113,25 @@ var _hit_this_swing: Array = []
 var has_input_focus := true
 var _was_focused := false
 
+var gestures_enabled := true # options: Hand Gestures / Spell Signs
+var spell_signs_enabled := true
+var stick_strafes := false
+var always_show_hands := true # also draw the hands while gestures aren't driving the rig
+var microgestures_enabled := false # Meta thumb swipes: snap turn, weapon switch, jump, grab; off while the main gestures are tuned
+var _last_hand_log := ["", ""]
+var hand_mode := false # bare hands are driving the rig instead of controllers
+var gestures := HandGestures.new()
+var hand_visuals: Array[HandVisual] = [] # left, right
+var _hand_radii: Array[PackedFloat32Array] = []
+var _shown_hands: Array[HandGestures.Hand] = [HandGestures.Hand.new(false), HandGestures.Hand.new(true)] # for always_show_hands; never read for gestures
+var _holding_joints: Array[PackedVector3Array] = [] # a hand around each controller, relative to its grip pose
+var _hands_lost_time := 0.0
+var _hands_announced := false
+var _swing_gap := 0.0
+var _stick_ring: MeshInstance3D
+var _stick_knob: MeshInstance3D
+var _sim_trackers: Array[XRHandTracker] = []
+
 
 # Returns a ready rig, or null when no OpenXR runtime/headset is available.
 static func try_create(p_game) -> XRRig:
@@ -156,6 +196,7 @@ func _ready() -> void:
 
 	_build_ui_panel()
 	_build_laser()
+	_build_hands()
 	if simulated:
 		# Standing head and a right hand held forward with the weapon raised.
 		head.position = Vector3(0, CollisionWorld.EYE_HEIGHT, 0)
@@ -163,6 +204,13 @@ func _ready() -> void:
 		right_grip.rotation_degrees = Vector3(35, 10, 0)
 		right_aim.transform = right_grip.transform
 		left_hand.position = Vector3(-18, CollisionWorld.EYE_HEIGHT - 35, -30)
+		_simulate_hands()
+
+
+func _exit_tree() -> void:
+	for t in _sim_trackers:
+		XRServer.remove_tracker(t)
+	_sim_trackers.clear()
 
 
 # Picks the requested rate or the fastest offered rate below it.
@@ -195,10 +243,13 @@ func _set_input_focus(focused: bool) -> void:
 	has_input_focus = focused
 	for c: XRController3D in [left_hand, right_grip, right_aim]:
 		c.visible = focused
+	if not focused:
+		_hide_hands()
 	if focused:
 		_was_focused = true
 		return
 	_release_pointer()
+	gestures.reset()
 	_has_prev_tip = false
 	swing_state = new_swing_state()
 	# The session also passes through VISIBLE on its way to FOCUSED at startup; only pause after real focus loss.
@@ -505,8 +556,26 @@ func _hand_position_from_head() -> Vector3:
 	return inv * right_grip.global_position - head.position
 
 
+# Controllers also swing spell staffs. Bare hands hold no staff, and pushing a spell out is not a swing.
+func _can_swing(playing: bool) -> bool:
+	if not playing or game.player_dead:
+		return false
+	return not hand_mode or (game.is_melee_weapon() and not gestures.caster.busy())
+
+
 # can_swing: swings are detected (and open doors/containers); can_hit: the blade also damages monsters.
 func _update_swing(delta: float, can_swing: bool, can_hit: bool) -> void:
+	if hand_mode:
+		# Fast swings can outrun hand tracking for a few frames; the frame it returns then covers the whole gap,
+		# so the swing keeps its speed and still hits what the blade passed through.
+		if not gestures.right.tracked:
+			_swing_gap += delta
+			if _swing_gap > HandGestures.TRACKING_GRACE:
+				_has_prev_tip = false
+				swing_state = new_swing_state()
+			return
+		delta += _swing_gap
+		_swing_gap = 0.0
 	var hand_xf: Transform3D = (weapon_anchor.get_parent() as Node3D).global_transform
 	var tip_world: Vector3 = hand_xf * weapon_tip_local
 	var pommel_world: Vector3 = hand_xf * weapon_pommel_local
@@ -561,6 +630,9 @@ static func _stick(v: Vector2) -> Vector2:
 func poll(delta: float, paused: bool) -> Dictionary:
 	if not has_input_focus:
 		return {}
+	if _update_hand_mode(delta):
+		return _poll_hands(delta, paused)
+	_show_passive_hands(delta)
 	var trigger_down := right_aim.get_float("trigger") > 0.6
 	var trigger_just: bool = trigger_down and not _prev_buttons.get("trigger", false)
 	_prev_buttons["trigger"] = trigger_down
@@ -628,12 +700,351 @@ static func merge_input(a: Dictionary, b: Dictionary) -> Dictionary:
 func haptic(duration_ms: float, strength: float) -> void:
 	if right_grip == null or not has_input_focus:
 		return
+	if hand_mode:
+		hand_visuals[1].pulse(strength)
+		return
 	right_grip.trigger_haptic_pulse("haptic", 0.0, clampf(strength, 0.0, 1.0), clampf(duration_ms, 10.0, 2000.0) / 1000.0, 0.0)
 
 
-# Spell origin/direction from the right controller's aim ray.
+# Spell origin/direction from the right controller's (or hand's) aim ray.
 func aim_ray() -> Array:
-	return [right_aim.global_position, -right_aim.global_basis.z.normalized()]
+	var from := right_aim.global_position
+	var dir := -right_aim.global_basis.z.normalized()
+	return [from, _assist_aim(from, dir) if hand_mode else dir]
+
+
+# ---------------------------------------------------------------- Hand tracking
+
+func _build_hands() -> void:
+	for i in 2:
+		var v := HandVisual.new()
+		v.name = "LeftHandVisual" if i == 0 else "RightHandVisual"
+		origin.add_child(v)
+		hand_visuals.append(v)
+		var radii := PackedFloat32Array()
+		radii.resize(XRHandTracker.HAND_JOINT_MAX)
+		_hand_radii.append(radii)
+		_holding_joints.append(HandPoseSim.holding(i == 1, HAND_WEAPON_TILT))
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(HAND_GLOW, 0.45)
+	mat.disable_fog = true
+	var ring := TorusMesh.new()
+	ring.outer_radius = HandGestures.STICK_FULL * UNITS_PER_METER
+	ring.inner_radius = ring.outer_radius - 0.3
+	ring.rings = 32
+	ring.ring_segments = 6
+	_stick_ring = _stick_part("MoveStick", ring, mat)
+	var ball := SphereMesh.new()
+	ball.radius = 0.7
+	ball.height = 1.4
+	ball.radial_segments = 10
+	ball.rings = 6
+	_stick_knob = _stick_part("MoveStickKnob", ball, mat)
+
+
+func _stick_part(node_name: String, mesh: Mesh, mat: Material) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.name = node_name
+	m.mesh = mesh
+	m.material_override = mat
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.visible = false
+	origin.add_child(m)
+	return m
+
+
+func _hide_hands() -> void:
+	for v in hand_visuals:
+		v.visible = false
+	_stick_ring.visible = false
+	_stick_knob.visible = false
+
+
+# Head pose in tracking space, metres.
+func _head_metres() -> Transform3D:
+	return Transform3D(head.transform.basis.orthonormalized(), head.position / UNITS_PER_METER)
+
+
+# Joint positions in tracking space (metres), or empty when bare hands aren't tracked there.
+func _read_hand(i: int) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var tracker := XRServer.get_tracker(&"/user/hand_tracker/left" if i == 0 else &"/user/hand_tracker/right") as XRHandTracker
+	if tracker == null or not tracker.has_tracking_data:
+		return out
+	match tracker.hand_tracking_source:
+		XRHandTracker.HAND_TRACKING_SOURCE_UNOBSTRUCTED:
+			pass
+		XRHandTracker.HAND_TRACKING_SOURCE_UNKNOWN:
+			# WebXR never names a source. Some PC runtimes don't either, and also report the fingers of a hand
+			# holding a controller, which must stay a controller.
+			if _holds_controller(i):
+				return out
+		_:
+			return out
+	var frame := XRServer.get_reference_frame()
+	out.resize(XRHandTracker.HAND_JOINT_MAX)
+	for j in XRHandTracker.HAND_JOINT_MAX:
+		out[j] = frame * tracker.get_hand_joint_transform(j).origin
+		_hand_radii[i][j] = tracker.get_hand_joint_radius(j)
+	return out
+
+
+func _holds_controller(i: int) -> bool:
+	var tracker := XRServer.get_tracker((left_hand if i == 0 else right_grip).tracker) as XRPositionalTracker
+	return tracker != null and tracker.profile not in ["", NO_PROFILE, HAND_PROFILE]
+
+
+func _controllers_tracked() -> bool:
+	for i in 2:
+		if _controller_tracked(i):
+			return true
+	return false
+
+
+func _controller_tracked(i: int) -> bool:
+	var c := left_hand if i == 0 else right_grip
+	return c.get_has_tracking_data() and (webxr or _holds_controller(i))
+
+
+# Reads both hands and decides whether they or the controllers are in charge. Returns hand_mode.
+func _update_hand_mode(delta: float) -> bool:
+	if not gestures_enabled:
+		_set_hand_mode(false)
+		return false
+	var head_pos := head.position / UNITS_PER_METER
+	for i in 2:
+		var c := left_hand if i == 0 else right_grip
+		var hand := gestures.left if i == 0 else gestures.right
+		# The runtime maps its own pinch detection onto the trigger action; it is only there to confirm ours.
+		var native := c.get_float("trigger") if c.get_has_tracking_data() and not _holds_controller(i) else -1.0
+		hand.update(_read_hand(i), head_pos, native, delta)
+	if gestures.left.tracked or gestures.right.tracked:
+		_hands_lost_time = 0.0
+		_set_hand_mode(true)
+	elif hand_mode:
+		_hands_lost_time += delta
+		if _hands_lost_time > HAND_SWITCH_TIME and _controllers_tracked():
+			_set_hand_mode(false)
+	return hand_mode
+
+
+func _set_hand_mode(on: bool) -> void:
+	if on == hand_mode:
+		return
+	hand_mode = on
+	gestures.release_actions()
+	_release_pointer()
+	_prev_buttons.clear()
+	# A pinch or trigger held through the switch must not count as a new press.
+	_prev_buttons["trigger"] = true
+	_prev_buttons["left_trigger"] = true
+	_sprint_toggle = false
+	_has_prev_tip = false
+	_swing_gap = 0.0
+	swing_state = new_swing_state()
+	weapon_anchor.visible = true
+	if not on:
+		_hide_hands()
+
+
+# The hand-tracking counterpart of the controller half of poll().
+func _poll_hands(delta: float, paused: bool) -> Dictionary:
+	var right := gestures.right
+	var head_xf := _head_metres()
+	var spell := "" if game.is_melee_weapon() else str(game.current_gun_name())
+	_pose_right_hand(head_xf, spell, delta)
+	if paused:
+		weapon_anchor.visible = false # leave the hand free to point
+	elif not _hands_announced:
+		_hands_announced = true
+		game.ui.toast("Hands ready: close your left hand to grab a joystick. Push to walk, sideways to turn.")
+	var a := gestures.step(head_xf, {"menu": paused, "spell_in_hand": spell != "", "signs": spell_signs_enabled, "strafe": stick_strafes,
+		"micro_left": _micro(left_hand) if microgestures_enabled else "",
+		"micro_right": _micro(right_grip) if microgestures_enabled else ""}, delta)
+	if OS.is_debug_build() and OS.has_feature("android"):
+		_log_hands(a)
+	_update_pointer(right.tracked and right.pinch == HandGestures.Pinch.INDEX and not right.faces(head_xf.origin))
+	laser.visible = laser.visible and right.tracked
+	_update_hand_visuals(spell, delta)
+	if paused:
+		if a.menu and game.ui.is_menu_visible() and game.world_ready:
+			game.ui.on_back_or_resume()
+		return {}
+	if gestures.caster.just_armed:
+		game.audio.play_sound("buttonselect111.wav", 0.3)
+	var out := {
+		"move_x": a.move.x, "move_y": -a.move.y, "turn": a.turn, "snap_turn": a.snap_turn, "sprint": a.sprint,
+		"jump": a.jump and not game.fly_mode,
+		"attack": a.attack, "cycle_weapon": a.cycle, "pause_toggle": a.menu,
+	}
+	if a.grab != "":
+		var hand := gestures.left if a.grab == "left" else right
+		out["grab_ray"] = _hand_ray(hand, head_xf)
+		hand_visuals[0 if a.grab == "left" else 1].pulse(0.5)
+	if a.sign != "":
+		var ray := _hand_ray(right, head_xf)
+		out["cast_spell"] = {"spell": _sign_spell(a.sign, spell), "ray": [ray[0], _assist_aim(ray[0], ray[1])]}
+		hand_visuals[1].pulse(1.0)
+	return out
+
+
+# An open palm throws a Fireball, or whichever spell is equipped.
+static func _sign_spell(sign: String, equipped: String) -> String:
+	return equipped if sign == "palm" and equipped != "" else HandGestures.SIGN_SPELLS[sign]
+
+
+# Debug builds on the headset: every change in what each hand is seen doing, for `adb logcat -s godot`.
+func _log_hands(a: Dictionary) -> void:
+	for i in 2:
+		var hand := gestures.left if i == 0 else gestures.right
+		var state := "lost"
+		if hand.tracked:
+			state = "fist" if hand.fist else ["free", "pinch", "middle pinch"][hand.pinch]
+			if i == 0 and gestures.stick.active:
+				state += " JOYSTICK"
+			if i == 1 and gestures.caster.sign != "":
+				state += " sign=" + gestures.caster.sign + (" CHARGED" if gestures.caster.charge() >= 1.0 else "")
+		if i == 1 and (a.sign != "" or a.attack):
+			state += " CAST " + (a.sign if a.sign != "" else "pinch")
+		if state == _last_hand_log[i]:
+			continue
+		_last_hand_log[i] = state
+		# Relative to where the player looks: right, up, forward.
+		var head_xf := _head_metres()
+		var look := Basis(HandGestures._flat_right(head_xf), Vector3.UP, HandGestures._flat_forward(head_xf))
+		var at := (hand.palm - head_xf.origin) * look
+		var facing := hand.normal * look
+		print("HAND %s %s | curl %.2f %.2f %.2f %.2f | palm %.2f %.2f %.2f | facing %.2f %.2f %.2f | native %.2f" % ["L" if i == 0 else "R", state,
+			hand.curl[0], hand.curl[1], hand.curl[2], hand.curl[3], at.x, at.y, at.z, facing.x, facing.y, facing.z,
+			(left_hand if i == 0 else right_grip).get_float("trigger")])
+
+
+func _micro(c: XRController3D) -> String:
+	var fired := ""
+	for name: String in MICROGESTURES:
+		if _just(c, name):
+			fired = name
+	return fired
+
+
+# Puts the weapon in the fist and, where the runtime has no pointing pose for hands, aims along the arm.
+func _pose_right_hand(head_xf: Transform3D, spell: String, delta: float) -> void:
+	var hand := gestures.right
+	# Spells are cast from the bare hand (see HandVisual's orb), so the staff model is only for controllers.
+	# It also makes way while the weapon hand casts.
+	weapon_anchor.visible = spell == "" and not gestures.caster.busy() and hand.lost_time < HAND_WEAPON_LINGER
+	if not hand.tracked:
+		return
+	var grip := HandGestures.grip_transform(hand, HAND_WEAPON_TILT)
+	grip.origin *= UNITS_PER_METER
+	if _has_prev_tip:
+		var steady := clampf(1.0 - hand.velocity.length() / HAND_FAST, 0.0, 1.0)
+		var prev := right_grip.transform
+		grip.basis = Basis(prev.basis.get_rotation_quaternion().slerp(grip.basis.get_rotation_quaternion(), _blend(delta, HAND_ROT_SMOOTHING * steady)))
+		grip.origin = prev.origin.lerp(grip.origin, _blend(delta, HAND_POS_SMOOTHING * steady))
+	right_grip.transform = grip
+	if not right_aim.get_has_tracking_data():
+		var aim := HandGestures.aim_transform(hand, head_xf)
+		aim.origin *= UNITS_PER_METER
+		right_aim.transform = aim
+
+
+static func _blend(delta: float, tau: float) -> float:
+	return 1.0 if tau < 1e-4 else 1.0 - exp(-delta / tau)
+
+
+func _update_hand_visuals(spell: String, delta: float) -> void:
+	for i in 2:
+		var hand := gestures.left if i == 0 else gestures.right
+		var v := hand_visuals[i]
+		v.visible = hand.lost_time < HandGestures.TRACKING_GRACE
+		if not v.visible:
+			continue
+		var sign := gestures.caster.sign if i == 1 else ""
+		var charge := gestures.caster.charge() if i == 1 else 0.0
+		var color := HAND_GLOW
+		if i == 1 and spell != "":
+			color = SPELL_COLORS[_sign_spell(sign, spell) if charge > 0.0 else spell]
+			charge = 0.0 if hand.fist else 0.6 + 0.4 * charge
+		elif charge > 0.0:
+			color = SPELL_COLORS[HandGestures.SIGN_SPELLS[sign]]
+		elif i == 0 and gestures.menu_progress() > 0.15:
+			color = MENU_GLOW
+			charge = gestures.menu_progress()
+		v.update_pose(hand, _hand_radii[i], UNITS_PER_METER, color, charge, delta)
+	var dragging := gestures.stick.active and hand_visuals[0].visible
+	_stick_ring.visible = dragging
+	_stick_knob.visible = dragging
+	if dragging:
+		_stick_ring.position = (gestures.neck + gestures.stick.anchor) * UNITS_PER_METER
+		_stick_knob.position = gestures.left.handle() * UNITS_PER_METER
+
+
+# The Always Show Hands option: draws the hands while the controllers' half of poll() is in charge. Bare hands
+# keep their tracked fingers; a held controller gets a fist closed around it.
+func _show_passive_hands(delta: float) -> void:
+	for i in 2:
+		var v := hand_visuals[i]
+		if not always_show_hands:
+			v.visible = false
+			continue
+		var joints := _read_hand(i)
+		if joints.is_empty() and (simulated or _controller_tracked(i)):
+			var grip := (left_hand if i == 0 else right_grip).transform.orthonormalized()
+			grip.origin /= UNITS_PER_METER
+			joints = grip * _holding_joints[i]
+			for j in joints.size():
+				_hand_radii[i][j] = HandPoseSim.radius(j)
+		var hand := _shown_hands[i]
+		hand.update(joints, head.position / UNITS_PER_METER, -1.0, delta)
+		v.visible = hand.lost_time < HandGestures.TRACKING_GRACE
+		if v.visible:
+			v.update_pose(hand, _hand_radii[i], UNITS_PER_METER, HAND_GLOW, 0.0, delta)
+
+
+# World-space [origin, direction] for a push or grab: along the arm, pulled towards where the player looks.
+func _hand_ray(hand: HandGestures.Hand, head_xf: Transform3D) -> Array:
+	var dir := HandGestures.arm_direction(hand, head_xf) * 0.55 - head_xf.basis.z * 0.45
+	return [origin.global_transform * (hand.palm * UNITS_PER_METER), (origin.global_basis * dir).normalized()]
+
+
+# Bends a hand-aimed direction onto the monster nearest the aim line, if one is close to it and in clear view.
+func _assist_aim(from: Vector3, dir: Vector3) -> Vector3:
+	var best := dir
+	var best_angle := AIM_ASSIST_ANGLE
+	for m in game.monsters:
+		if m.dead or m.health <= 0.0:
+			continue
+		var to: Vector3 = m.position - from
+		if to.length_squared() > AIM_ASSIST_RANGE * AIM_ASSIST_RANGE:
+			continue
+		var angle := dir.angle_to(to)
+		if angle < best_angle and game.collision.has_clear_attack_path(from, m.position):
+			best_angle = angle
+			best = to.normalized()
+	return best
+
+
+# --xr-simulate-hands=<left>,<right>: with --xr-simulate, shows hands holding fixed gestures (screenshot checks).
+# Each is <finger pose>[@<facing>], see HandPoseSim; e.g. horns@push,fist@side
+func _simulate_hands() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if not arg.begins_with("--xr-simulate-hands="):
+			continue
+		var specs := arg.get_slice("=", 1).split(",")
+		for i in mini(2, specs.size()):
+			var pose := specs[i].get_slice("@", 0)
+			if not HandPoseSim.FINGER_CURLS.has(pose):
+				push_error("Unknown simulated hand pose: " + specs[i])
+				continue
+			var facing := specs[i].get_slice("@", 1) if "@" in specs[i] else ("side" if pose == "fist" else "flat")
+			var tracker := HandPoseSim.make_tracker(i == 1)
+			var at := Vector3(-0.19 if i == 0 else 0.19, 1.42, -0.42)
+			HandPoseSim.apply(tracker, HandPoseSim.joints(i == 1, HandPoseSim.wrist(i == 1, at, facing), pose))
+			XRServer.add_tracker(tracker)
+			_sim_trackers.append(tracker)
 
 # ---------------------------------------------------------------- Body / head sync
 
@@ -675,6 +1086,7 @@ func begin_frame(delta: float, input: Dictionary) -> void:
 	var turn: float = input.get("turn", 0.0)
 	if absf(turn) > 0.0:
 		_rotate_origin_about_head(-turn * TURN_SPEED * delta)
+	_rotate_origin_about_head(-float(input.get("snap_turn", 0.0)))
 
 
 # After movement: put the tracked head on the collision-resolved body and copy its orientation back.
@@ -691,7 +1103,7 @@ func sync_body(delta: float, playing: bool) -> void:
 	_written_yaw = cam.rotation.y
 	_place_ui_panel(delta)
 	if weapon_anchor.get_child_count() > 0 and has_input_focus:
-		var can_swing: bool = playing and not game.player_dead
+		var can_swing := _can_swing(playing)
 		_update_swing(delta, can_swing, can_swing and game.is_melee_weapon())
 	else:
 		_has_prev_tip = false

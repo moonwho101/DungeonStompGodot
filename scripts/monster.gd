@@ -1,3 +1,5 @@
+# Dungeon Stomp Copyright © 2001-2027 Mark Longo. All rights reserved.
+
 # Monster AI, animation and health bar (port of the Monster class in logic.js).
 class_name Monster
 extends RefCounted

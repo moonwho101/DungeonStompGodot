@@ -1,3 +1,5 @@
+# Dungeon Stomp Copyright © 2001-2027 Mark Longo. All rights reserved.
+
 # Capsule collision against the static level triangles, door triangles, model boxes and other
 # actors (port of collision.js). Triangles are stored as packed arrays for speed.
 class_name CollisionWorld
